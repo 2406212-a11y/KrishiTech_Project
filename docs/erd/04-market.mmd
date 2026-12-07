@@ -1,0 +1,160 @@
+erDiagram
+  STATE {
+    smallint id PK
+    text name
+    text code UK
+  }
+  DISTRICT {
+    int id PK
+    smallint state_id FK
+    text name
+    numeric centroid_lat
+    numeric centroid_lng
+  }
+  MARKET {
+    int id PK
+    int district_id FK
+    text name
+    text market_type
+  }
+  MARKET_ALIAS {
+    int id PK
+    int market_id FK
+    text source
+    text raw_market
+    bool confirmed
+  }
+  COMMODITY {
+    int id PK
+    text name UK
+  }
+  COMMODITY_ALIAS {
+    int id PK
+    int commodity_id FK
+    text raw_text
+    bool confirmed
+  }
+  CROP_COMMODITY_LINK {
+    int crop_id PK, FK
+    int commodity_id PK, FK
+    text relation "same_product | related_product"
+  }
+  MARKET_VARIETY {
+    int id PK
+    int commodity_id FK
+    text name
+  }
+  GRADE {
+    smallint id PK
+    text name UK
+  }
+  UNIT {
+    smallint id PK
+    text code UK
+    text kind
+    numeric to_base
+    bool confirmed
+  }
+  UNIT_ALIAS {
+    smallint id PK
+    text raw_text
+    text source
+    smallint unit_id FK
+    bool confirmed
+  }
+  DATA_SOURCE {
+    smallint id PK
+    text code UK
+  }
+  PRICE_OBSERVATION {
+    bigint id PK
+    int market_id FK
+    int commodity_id FK
+    int variety_id FK
+    smallint grade_id FK
+    smallint unit_id FK
+    date reported_date
+    numeric min_price
+    numeric max_price
+    numeric modal_price
+    numeric arrival_qty
+    smallint quality_flags
+    smallint source_count
+  }
+  PRICE_PROVENANCE {
+    bigint id PK
+    bigint observation_id FK
+    smallint source_id FK
+    int import_job_id FK
+    int sync_run_id FK
+    int market_alias_id FK
+    int commodity_alias_id FK
+    smallint unit_alias_id FK
+    timestamptz retrieved_at
+  }
+  PRICE_CONFLICT {
+    bigint id PK
+    bigint observation_id FK
+    jsonb existing_values
+    jsonb incoming_values
+    text status
+  }
+  DATA_IMPORT_JOB {
+    int id PK
+    smallint source_id FK
+    uuid media_asset_id FK
+    text file_sha256
+    text status
+    jsonb profile
+    int rows_rejected
+  }
+  DATA_SYNC_RUN {
+    int id PK
+    smallint source_id FK
+    smallint state_id FK
+    text status
+    date latest_reported_date
+  }
+  PRICE_ALERT {
+    uuid id PK
+    uuid user_id FK
+    int commodity_id FK
+    int market_id FK
+    text condition
+    numeric threshold
+  }
+  PRICE_FORECAST_MODEL {
+    int id PK
+    int commodity_id FK
+    int market_id FK
+    text model_type
+    numeric mae
+    numeric rmse
+    bool passed_gate
+  }
+  PRICE_FORECAST {
+    bigint id PK
+    int model_id FK
+    date target_date
+    numeric predicted_modal
+    numeric lower
+    numeric upper
+  }
+  STATE ||--o{ DISTRICT : has
+  DISTRICT ||--o{ MARKET : has
+  MARKET ||--o{ MARKET_ALIAS : "known as"
+  COMMODITY ||--o{ COMMODITY_ALIAS : "known as"
+  COMMODITY ||--o{ MARKET_VARIETY : has
+  COMMODITY ||--o{ CROP_COMMODITY_LINK : "linked to crop"
+  UNIT ||--o{ UNIT_ALIAS : "raw forms"
+  MARKET ||--o{ PRICE_OBSERVATION : reports
+  COMMODITY ||--o{ PRICE_OBSERVATION : prices
+  MARKET_VARIETY ||--o{ PRICE_OBSERVATION : variety
+  GRADE ||--o{ PRICE_OBSERVATION : grade
+  UNIT ||--o{ PRICE_OBSERVATION : "priced per"
+  PRICE_OBSERVATION ||--o{ PRICE_PROVENANCE : "reported by"
+  DATA_SOURCE ||--o{ PRICE_PROVENANCE : source
+  DATA_IMPORT_JOB |o--o{ PRICE_PROVENANCE : imported
+  DATA_SYNC_RUN |o--o{ PRICE_PROVENANCE : synced
+  PRICE_OBSERVATION ||--o{ PRICE_CONFLICT : "disputed by"
+  PRICE_FORECAST_MODEL ||--o{ PRICE_FORECAST : produces

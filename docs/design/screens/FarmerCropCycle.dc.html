@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crop cycle detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAF8F3}
+a{color:#1B5E43}a:hover{color:#14503A}
+</style>
+</helmet>
+<div style="min-height: 1140px; background: #FAF8F3; font-family: Inter, system-ui, sans-serif; color: #1E2420; display: flex; flex-wrap: wrap">
+
+  <nav aria-label="Farmer navigation" style="flex: 1 1 240px; max-width: 260px; background: #0B2A20; color: #FFFFFF; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 20px"><div style="width: 32px; height: 32px; border-radius: 10px; background: #1B5E43"></div><span style="font-weight: 700; font-size: 17px">KrishiTech</span></div>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Dashboard</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">My farms</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; background: #1B5E43; color: #FFFFFF; text-decoration: none; font-size: 15px; font-weight: 600">Crop cycles</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Tasks</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Mandi prices</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Buyer opportunities</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Offers</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Harvest &amp; lots</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Assistant</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Profile</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px">
+      <nav aria-label="Breadcrumb" style="font-size: 14px; color: #56605A"><a href="#" style="text-decoration: none">Crop cycles</a> / Okra · Plot B</nav>
+      <span style="padding: 4px 10px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Sample data for design review</span>
+    </div>
+
+    <header style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; gap: 12px; align-items: center"><h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 600">Okra · Plot B</h1><span style="padding: 4px 10px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 13px; font-weight: 600">Active · day 46</span></div>
+        <span style="font-size: 15px; color: #56605A">Assonora farm, North Goa · sown 23 Oct 2026 · 0.5 acre (0.20 ha) · variety Arka Anamika · conventional</span>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <button type="button" style="height: 48px; padding: 0 20px; border: 1px solid #C9CFC6; border-radius: 12px; background: #FFFFFF; font: 600 15px Inter, sans-serif; color: #1E2420">Publish availability</button>
+        <button type="button" style="height: 48px; padding: 0 22px; border: 0; border-radius: 12px; background: #1B5E43; font: 600 15px Inter, sans-serif; color: #FFFFFF">Update progress</button>
+      </div>
+    </header>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Growth stage</h2><span style="font-size: 13px; color: #56605A">Calendar: Okra, Goa (admin-entered, source cited) · v1</span></div>
+      <div style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px">
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #3E8E3A"></span><span style="font-size: 12px; color: #56605A">Land prep</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #3E8E3A"></span><span style="font-size: 12px; color: #56605A">Sowing</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #3E8E3A"></span><span style="font-size: 12px; color: #56605A">Germination</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #3E8E3A"></span><span style="font-size: 12px; font-weight: 700; color: #14503A">Vegetative · you</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #E6F2E0; outline: 2px dashed #3E8E3A; outline-offset: -2px"></span><span style="font-size: 12px; font-weight: 600; color: #3E8E3A">Flowering · est.</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #E3E6DF"></span><span style="font-size: 12px; color: #56605A">Fruiting</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #E3E6DF"></span><span style="font-size: 12px; color: #56605A">Maturity</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #E3E6DF"></span><span style="font-size: 12px; color: #56605A">Harvesting</span></div>
+        <div style="display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; border-radius: 5px; background: #E3E6DF"></span><span style="font-size: 12px; color: #56605A">Completed</span></div>
+      </div>
+      <p style="margin: 0; font-size: 14px; line-height: 20px; color: #56605A">You last reported <strong style="color: #1E2420">Vegetative</strong> on 1 Dec. The calendar estimates <strong style="color: #1E2420">Flowering</strong> from day 42. Your report is what buyers see.</p>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+      <section style="grid-column: span 2; background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Progress history</h2><span style="font-size: 13px; color: #56605A">4 updates · never overwritten</span></div>
+        <article style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #EEF0EB">
+          <div style="width: 112px; height: 84px; flex-shrink: 0; border-radius: 12px; background: #E6F2E0; display: flex; align-items: center; justify-content: center; color: #3E8E3A; font-size: 12px; font-weight: 600">Photo</div>
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap"><span style="font-size: 15px; font-weight: 600">1 Dec 2026 · Vegetative</span><span style="padding: 2px 8px; border-radius: 999px; background: #EAF2FB; color: #1D5FA8; font-size: 11.5px; font-weight: 600">WhatsApp</span></div>
+            <span style="font-size: 14px; line-height: 20px">Plants healthy, about knee height. Second weeding due.</span>
+            <span style="font-size: 13px; color: #56605A">Plant height 52 cm · 2 photos</span>
+          </div>
+        </article>
+        <article style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #EEF0EB">
+          <div style="width: 112px; height: 84px; flex-shrink: 0; border-radius: 12px; background: #E6F2E0; display: flex; align-items: center; justify-content: center; color: #3E8E3A; font-size: 12px; font-weight: 600">Photo</div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="display: flex; gap: 10px; align-items: center"><span style="font-size: 15px; font-weight: 600">14 Nov 2026 · Vegetative</span><span style="padding: 2px 8px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 11.5px; font-weight: 600">Web</span></div>
+            <span style="font-size: 14px; line-height: 20px">First weeding done, applied compost.</span>
+          </div>
+        </article>
+        <article style="display: flex; gap: 16px">
+          <div style="width: 112px; height: 84px; flex-shrink: 0; border-radius: 12px; background: #F2F4EF; display: flex; align-items: center; justify-content: center; color: #56605A; font-size: 12px">No photo</div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 15px; font-weight: 600">30 Oct 2026 · Germination</span>
+            <span style="font-size: 14px; line-height: 20px">Good germination across the plot.</span>
+          </div>
+        </article>
+      </section>
+
+      <div style="display: flex; flex-direction: column; gap: 24px">
+        <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Harvest estimate</h2><span style="padding: 3px 9px; border-radius: 999px; background: #FBF1D6; color: #7A5A0E; font-size: 12px; font-weight: 600">Estimate</span></div>
+          <div style="background: #FBF1D6; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 20px; font-weight: 700">10 – 24 Feb 2027</span><span style="font-size: 14px; color: #7A5A0E">Expected 5 – 7 quintal</span></div>
+          <span style="font-size: 13px; line-height: 19px; color: #56605A">Basis: variety duration 110–125 days (source on variety record) and your stage updates. Not confirmed stock.</span>
+          <a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none">Estimate history (3)</a>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 600">Tasks</h2>
+          <div style="display: flex; justify-content: space-between; font-size: 14px"><span>Weeding</span><span style="color: #B42318; font-weight: 600">Overdue</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px"><span>Check drainage</span><span style="color: #56605A">Today</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px"><span>Flowering photo</span><span style="color: #56605A">12 Dec</span></div>
+        </section>
+        <section style="background: #F2F8EE; border: 1px dashed #9BC48E; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 600">Buyers can't see this crop yet</h2>
+          <span style="font-size: 14px; line-height: 20px; color: #3B433E">Publish availability to match with buyer requirements. You choose what buyers see: district only, no name, no exact location.</span>
+          <span style="font-size: 13px; font-weight: 600; color: #14503A">3 open requirements look suitable</span>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1140}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

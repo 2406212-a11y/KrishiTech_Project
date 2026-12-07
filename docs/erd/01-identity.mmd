@@ -1,0 +1,96 @@
+erDiagram
+  APP_USER {
+    uuid id PK
+    text role "farmer | buyer | admin"
+    text phone_e164 UK
+    citext email UK
+    text password_hash
+    text status
+    text preferred_language
+  }
+  USER_SESSION {
+    uuid id PK
+    uuid user_id FK
+    bytea token_hash UK
+    timestamptz expires_at
+    timestamptz revoked_at
+  }
+  ADMIN_INVITE {
+    uuid id PK
+    citext email
+    bytea token_hash UK
+    uuid invited_by FK
+    timestamptz expires_at
+    timestamptz accepted_at
+  }
+  FARMER_PROFILE {
+    uuid user_id PK, FK
+    text village
+    int district_id FK
+    smallint state_id FK
+  }
+  BUYER_PROFILE {
+    uuid id PK
+    uuid user_id FK, UK
+    text business_name
+    text business_type
+    text gstin
+    text verification_status
+  }
+  BUYER_VERIFICATION_REQUEST {
+    uuid id PK
+    uuid buyer_profile_id FK
+    text status
+    uuid reviewer_id FK
+    text reviewer_notes
+  }
+  BUYER_VERIFICATION_DOCUMENT {
+    uuid request_id PK, FK
+    uuid media_asset_id PK, FK
+    text doc_type
+  }
+  MEDIA_ASSET {
+    uuid id PK
+    uuid owner_user_id FK
+    text purpose
+    text storage_key UK
+    text content_type
+    bigint size_bytes
+    text sha256
+  }
+  AUDIT_LOG {
+    bigint id PK
+    uuid actor_user_id FK
+    text action
+    text entity_type
+    text entity_id
+    jsonb changes
+  }
+  NOTIFICATION {
+    uuid id PK
+    uuid user_id FK
+    text type
+    text entity_type
+    text entity_id
+    timestamptz read_at
+  }
+  NOTIFICATION_DELIVERY {
+    uuid id PK
+    uuid notification_id FK
+    text channel "in_app | whatsapp"
+    text status
+    int attempts
+    timestamptz next_retry_at
+    bool is_simulated
+  }
+  APP_USER ||--o{ USER_SESSION : has
+  APP_USER ||--o{ ADMIN_INVITE : sends
+  APP_USER ||--o| FARMER_PROFILE : "farmer details"
+  APP_USER ||--o| BUYER_PROFILE : "buyer business"
+  BUYER_PROFILE ||--o{ BUYER_VERIFICATION_REQUEST : submits
+  BUYER_VERIFICATION_REQUEST ||--o{ BUYER_VERIFICATION_DOCUMENT : attaches
+  MEDIA_ASSET ||--o{ BUYER_VERIFICATION_DOCUMENT : "is"
+  APP_USER ||--o{ MEDIA_ASSET : uploads
+  APP_USER ||--o{ AUDIT_LOG : performs
+  APP_USER ||--o{ NOTIFICATION : receives
+  NOTIFICATION ||--o{ NOTIFICATION_DELIVERY : "delivered via"

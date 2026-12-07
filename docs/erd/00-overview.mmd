@@ -1,0 +1,29 @@
+erDiagram
+  APP_USER ||--o| FARMER_PROFILE : "is a"
+  APP_USER ||--o| BUYER_PROFILE : "is a"
+  APP_USER ||--o{ FARM : owns
+  FARM ||--o{ PLOT : contains
+  PLOT ||--o{ CROP_CYCLE : "hosts over time"
+  CROP ||--o{ CROP_CYCLE : "is grown in"
+  CROP_CYCLE ||--o{ CROP_PROGRESS_UPDATE : records
+  CROP_CYCLE ||--o{ CROP_TASK : schedules
+  CROP_CYCLE ||--o{ HARVEST_ESTIMATE : "is estimated by"
+  CROP_CYCLE ||--o| CROP_AVAILABILITY : "is published as"
+  CROP_CYCLE ||--o{ PRODUCE_LOT : "yields at harvest"
+  BUYER_PROFILE ||--o{ BUYER_REQUIREMENT : publishes
+  BUYER_REQUIREMENT ||--o{ MATCH : "is matched in"
+  CROP_AVAILABILITY ||--o{ MATCH : "is matched in"
+  MATCH ||--o{ ENQUIRY : "may start"
+  MATCH ||--o{ OFFER : "may start"
+  OFFER ||--o{ COUNTER_OFFER : "is negotiated by"
+  OFFER ||--o| PROCUREMENT_ORDER : "becomes when accepted"
+  PRODUCE_LOT ||--o{ LOT_ALLOCATION : "is allocated by"
+  PROCUREMENT_ORDER ||--o{ LOT_ALLOCATION : "is fulfilled by"
+  MARKET ||--o{ PRICE_OBSERVATION : reports
+  COMMODITY ||--o{ PRICE_OBSERVATION : "is priced in"
+  CROP }o--o{ COMMODITY : "linked by crop_commodity_link"
+  PLOT ||--o{ SENSOR_DEVICE : "may carry"
+  SENSOR_DEVICE ||--o{ SENSOR_READING : produces
+  APP_USER ||--o| WHATSAPP_ACCOUNT_MAPPING : "verified link"
+  APP_USER ||--o{ CONVERSATION : has
+  APP_USER ||--o{ NOTIFICATION : receives

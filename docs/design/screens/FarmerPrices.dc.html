@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mandi prices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAF8F3}
+a{color:#1B5E43}a:hover{color:#14503A}
+th{font-weight:600;text-align:left}
+</style>
+</helmet>
+<div style="min-height: 1140px; background: #FAF8F3; font-family: Inter, system-ui, sans-serif; color: #1E2420; display: flex; flex-wrap: wrap">
+
+  <nav aria-label="Farmer navigation" style="flex: 1 1 240px; max-width: 260px; background: #0B2A20; color: #FFFFFF; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 20px"><div style="width: 32px; height: 32px; border-radius: 10px; background: #1B5E43"></div><span style="font-weight: 700; font-size: 17px">KrishiTech</span></div>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Dashboard</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">My farms</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Crop cycles</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Tasks</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; background: #1B5E43; color: #FFFFFF; text-decoration: none; font-size: 15px; font-weight: 600">Mandi prices</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Buyer opportunities</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Offers</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Harvest &amp; lots</a>
+    <a href="#" style="padding: 11px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none; font-size: 15px">Assistant</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 600">Mandi prices</h1>
+        <p style="margin: 0; font-size: 15px; color: #56605A">Latest prices reported by markets. Markets report once a day; these are not live prices.</p>
+      </div>
+      <span style="padding: 4px 10px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Sample data for design review</span>
+    </header>
+
+    <form style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end">
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Crop<select style="height: 44px; min-width: 200px; padding: 0 12px; border: 1px solid #C9CFC6; border-radius: 10px; background: #FFFFFF; font: 15px Inter, sans-serif"><option>Okra</option></select></label>
+      <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px"><legend style="font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 6px">States</legend><div style="display: flex; gap: 8px"><button type="button" style="height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #1B5E43; color: #FFFFFF; font: 600 14px Inter, sans-serif">Goa</button><button type="button" style="height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #1B5E43; color: #FFFFFF; font: 600 14px Inter, sans-serif">Maharashtra</button><button type="button" style="height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: #1B5E43; color: #FFFFFF; font: 600 14px Inter, sans-serif">Karnataka</button></div></fieldset>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Period<select style="height: 44px; min-width: 160px; padding: 0 12px; border: 1px solid #C9CFC6; border-radius: 10px; background: #FFFFFF; font: 15px Inter, sans-serif"><option>Last 90 days</option></select></label>
+    </form>
+
+    <div style="background: #EAF2FB; border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 13px; color: #1D3F6E">
+      <span><strong>data.gov.in</strong> · last successful sync 7 Dec 2026, 20:41 IST</span>
+      <span><strong>Historical import</strong> · 1 Dec 2022 – 22 Apr 2026</span>
+      <span><strong>Known gap</strong> · no records 23 Apr – 31 Oct 2026</span>
+      <span>Market commodity: Bhindi (Ladies Finger)</span>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 820px">
+        <thead><tr style="background: #F6F7F3; color: #56605A; font-size: 13px"><th style="padding: 12px 16px">Market</th><th style="padding: 12px 16px">Variety · grade</th><th style="padding: 12px 16px; text-align: right">Modal</th><th style="padding: 12px 16px; text-align: right">Min – max</th><th style="padding: 12px 16px">Unit</th><th style="padding: 12px 16px">Reported</th><th style="padding: 12px 16px">Source</th></tr></thead>
+        <tbody>
+          <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 14px 16px"><strong>Belgaum APMC</strong><br><span style="color: #56605A; font-size: 13px">Belagavi, Karnataka</span></td><td style="padding: 14px 16px">Other · FAQ</td><td style="padding: 14px 16px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums">₹2,300</td><td style="padding: 14px 16px; text-align: right; font-variant-numeric: tabular-nums; color: #56605A">₹2,000 – ₹2,600</td><td style="padding: 14px 16px">quintal</td><td style="padding: 14px 16px">7 Dec 2026</td><td style="padding: 14px 16px; color: #56605A">data.gov.in</td></tr>
+          <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 14px 16px"><strong>APMC Kolhapur</strong><br><span style="color: #56605A; font-size: 13px">Kolhapur, Maharashtra</span></td><td style="padding: 14px 16px">Other · FAQ</td><td style="padding: 14px 16px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums">₹2,500</td><td style="padding: 14px 16px; text-align: right; font-variant-numeric: tabular-nums; color: #56605A">₹2,000 – ₹3,000</td><td style="padding: 14px 16px">quintal</td><td style="padding: 14px 16px">6 Dec 2026</td><td style="padding: 14px 16px; color: #56605A">data.gov.in · AGMARKNET import</td></tr>
+          <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 14px 16px"><strong>APMC Ratnagiri (Nachane)</strong><br><span style="color: #56605A; font-size: 13px">Ratnagiri, Maharashtra</span></td><td style="padding: 14px 16px">Other · FAQ</td><td style="padding: 14px 16px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums">₹3,200</td><td style="padding: 14px 16px; text-align: right; font-variant-numeric: tabular-nums; color: #56605A">₹3,000 – ₹3,400</td><td style="padding: 14px 16px">quintal</td><td style="padding: 14px 16px">5 Dec 2026</td><td style="padding: 14px 16px; color: #56605A">data.gov.in</td></tr>
+          <tr style="border-top: 1px solid #EEF0EB; background: #FFFBF4"><td style="padding: 14px 16px"><strong>Mapusa APMC</strong><br><span style="color: #56605A; font-size: 13px">North Goa, Goa</span></td><td style="padding: 14px 16px">Other · FAQ</td><td style="padding: 14px 16px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums">₹2,100</td><td style="padding: 14px 16px; text-align: right; font-variant-numeric: tabular-nums; color: #56605A">₹1,800 – ₹2,400</td><td style="padding: 14px 16px">quintal</td><td style="padding: 14px 16px">26 Nov 2026 <span style="margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #FEF4E6; color: #B54708; font-size: 11.5px; font-weight: 600">Stale</span></td><td style="padding: 14px 16px; color: #56605A">data.gov.in</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+      <section style="grid-column: span 2; background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Okra at APMC Kolhapur · last 90 days</h2><span style="font-size: 13px; color: #56605A">₹ per quintal · modal line, min–max band</span></div>
+        <svg viewBox="0 0 720 240" role="img" aria-label="Sample chart: Okra modal price at Kolhapur, with a gap where no prices were reported" style="width: 100%; height: auto">
+          <line x1="48" y1="20" x2="48" y2="200" stroke="#E3E6DF"></line><line x1="48" y1="200" x2="710" y2="200" stroke="#C9CFC6"></line>
+          <line x1="48" y1="60" x2="710" y2="60" stroke="#EEF0EB"></line><line x1="48" y1="130" x2="710" y2="130" stroke="#EEF0EB"></line>
+          <text x="40" y="64" text-anchor="end" font-size="11" fill="#56605A">₹3,000</text><text x="40" y="134" text-anchor="end" font-size="11" fill="#56605A">₹2,000</text><text x="40" y="204" text-anchor="end" font-size="11" fill="#56605A">₹1,000</text>
+          <path d="M60 110 L120 100 L180 95 L240 105 L300 90 L360 85 L360 140 L300 135 L240 150 L180 140 L120 145 L60 150 Z" fill="#5BAA4A" fill-opacity="0.18"></path>
+          <polyline points="60,130 120,122 180,118 240,128 300,112 360,110" fill="none" stroke="#1B5E43" stroke-width="2.5"></polyline>
+          <path d="M480 80 L540 70 L600 75 L660 72 L700 78 L700 130 L660 122 L600 128 L540 120 L480 132 Z" fill="#5BAA4A" fill-opacity="0.18"></path>
+          <polyline points="480,106 540,96 600,102 660,98 700,104" fill="none" stroke="#1B5E43" stroke-width="2.5"></polyline>
+          <rect x="372" y="24" width="96" height="172" fill="#F6F7F3"></rect>
+          <text x="420" y="110" text-anchor="middle" font-size="11" fill="#56605A">No reports</text>
+          <text x="60" y="222" font-size="11" fill="#56605A">8 Sep</text><text x="410" y="222" font-size="11" fill="#56605A">20 Oct</text><text x="670" y="222" font-size="11" fill="#56605A">6 Dec</text>
+        </svg>
+        <span style="font-size: 13px; color: #56605A">Gaps stay gaps; nothing is filled in. Source: AGMARKNET import + data.gov.in. <a href="#">View as table</a></span>
+      </section>
+
+      <div style="display: flex; flex-direction: column; gap: 20px">
+        <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 600">Forecast</h2>
+          <span style="padding: 3px 9px; align-self: flex-start; border-radius: 999px; background: #F6F7F3; color: #3B433E; font-size: 12px; font-weight: 600">Not available</span>
+          <span style="font-size: 14px; line-height: 20px; color: #3B433E">Okra at Mapusa has 13 reported days. A forecast needs at least 365 days with no long gaps, and must beat a simple seasonal baseline.</span>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 600">Price alert</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Tell me when okra at Kolhapur is above<input type="text" value="₹3,000 / quintal" style="height: 44px; padding: 0 12px; border: 1px solid #C9CFC6; border-radius: 10px; font: 15px Inter, sans-serif"></label>
+          <button type="button" style="height: 44px; border: 0; border-radius: 12px; background: #1B5E43; color: #FFFFFF; font: 600 15px Inter, sans-serif">Create alert</button>
+          <span style="font-size: 12px; color: #56605A">Checked after each daily sync · web and WhatsApp</span>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1140}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

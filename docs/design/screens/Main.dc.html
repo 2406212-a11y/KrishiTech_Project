@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KrishiTech design system</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAF8F3}
+a{color:#1B5E43}a:hover{color:#14503A}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1500px; box-sizing: border-box; padding: 56px 64px; background: #FAF8F3; font-family: Inter, system-ui, sans-serif; color: #1E2420; display: flex; flex-direction: column; gap: 32px">
+
+  <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <div style="width: 40px; height: 40px; border-radius: 12px; background: #1B5E43; display: flex; align-items: center; justify-content: center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path></svg>
+        </div>
+        <span style="font-size: 20px; font-weight: 700; color: #0B2A20">KrishiTech</span>
+      </div>
+      <h1 style="margin: 0; font-size: 32px; line-height: 40px; font-weight: 600; color: #0B2A20">Design system</h1>
+      <p style="margin: 0; font-size: 16px; line-height: 24px; color: #56605A; max-width: 760px">Premium SaaS structure with a nature-inspired identity. Forest and leaf greens, off-white ground, charcoal text, harvest-gold accents. Every external number carries its source and date.</p>
+    </div>
+    <div style="font-size: 13px; color: #56605A; text-align: right">Phase 1 · for review · 7 Dec 2026</div>
+  </header>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Colour</h2>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #0B2A20"></div><span style="font-size: 13px; font-weight: 600">Forest 950</span><span style="font-size: 12px; color: #56605A">#0B2A20 · sidebar</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #1B5E43"></div><span style="font-size: 13px; font-weight: 600">Forest 700</span><span style="font-size: 12px; color: #56605A">#1B5E43 · primary</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #3E8E3A"></div><span style="font-size: 13px; font-weight: 600">Leaf 600</span><span style="font-size: 12px; color: #56605A">#3E8E3A · success</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #E6F2E0; border: 1px solid #D3E6C9"></div><span style="font-size: 13px; font-weight: 600">Soft 100</span><span style="font-size: 12px; color: #56605A">#E6F2E0 · selected</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #FAF8F3; border: 1px solid #E3E6DF"></div><span style="font-size: 13px; font-weight: 600">Off-white</span><span style="font-size: 12px; color: #56605A">#FAF8F3 · ground</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #1E2420"></div><span style="font-size: 13px; font-weight: 600">Charcoal 900</span><span style="font-size: 12px; color: #56605A">#1E2420 · text</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #D9A21B"></div><span style="font-size: 13px; font-weight: 600">Harvest gold</span><span style="font-size: 12px; color: #56605A">#D9A21B · accent</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #FBF1D6; border: 1px solid #F1DFAE"></div><span style="font-size: 13px; font-weight: 600">Gold 100</span><span style="font-size: 12px; color: #56605A">#FBF1D6 · estimates</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #B54708"></div><span style="font-size: 13px; font-weight: 600">Warning</span><span style="font-size: 12px; color: #56605A">#B54708 · stale</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #B42318"></div><span style="font-size: 13px; font-weight: 600">Danger</span><span style="font-size: 12px; color: #56605A">#B42318 · errors</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #1D5FA8"></div><span style="font-size: 13px; font-weight: 600">Info</span><span style="font-size: 12px; color: #56605A">#1D5FA8 · info</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #6B4FA0"></div><span style="font-size: 13px; font-weight: 600">Demo data</span><span style="font-size: 12px; color: #56605A">#6B4FA0 · simulated</span></div>
+      </div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Type · Inter</h2>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">Display 32</span><span style="font-size: 32px; line-height: 40px; font-weight: 600">Good morning, Niraj</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">H1 24</span><span style="font-size: 24px; line-height: 32px; font-weight: 600">Okra · Plot B, Assonora</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">H2 20</span><span style="font-size: 20px; line-height: 28px; font-weight: 600">Today's tasks</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">H3 16</span><span style="font-size: 16px; line-height: 24px; font-weight: 600">Harvest window</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">Body 16</span><span style="font-size: 16px; line-height: 24px">Farmer screens never go below 16 px for content.</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">Small 14</span><span style="font-size: 14px; line-height: 20px; color: #56605A">Tables and secondary text for buyers and admins.</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">Caption 12</span><span style="font-size: 12px; line-height: 16px; font-weight: 500; color: #56605A">Source: data.gov.in · reported 26 Nov 2026</span></div>
+      <div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 88px; font-size: 12px; color: #56605A">Numbers</span><span style="font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums">₹2,45,000 · 12.5 quintal · 2 acre (0.81 ha)</span></div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+      <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Buttons and data-honesty badges</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: #1B5E43; color: #FFFFFF; font: 600 15px Inter, sans-serif">Primary</button>
+        <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: #E6F2E0; color: #14503A; font: 600 15px Inter, sans-serif">Secondary</button>
+        <button type="button" style="height: 44px; padding: 0 20px; border: 1px solid #C9CFC6; border-radius: 12px; background: #FFFFFF; color: #1E2420; font: 600 15px Inter, sans-serif">Outline</button>
+        <button type="button" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: transparent; color: #1B5E43; font: 600 15px Inter, sans-serif">Ghost</button>
+        <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: #B42318; color: #FFFFFF; font: 600 15px Inter, sans-serif">Reject offer</button>
+      </div>
+      <button type="button" style="height: 56px; width: 100%; border: 0; border-radius: 14px; background: #1B5E43; color: #FFFFFF; font: 600 17px Inter, sans-serif">Farmer XL · Update progress</button>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FBF1D6; color: #7A5A0E; font-size: 12px; font-weight: 600">Estimate</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FEF4E6; color: #B54708; font-size: 12px; font-weight: 600">Stale · 11 days old</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Demo data</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 12px; font-weight: 600">Verified buyer</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #EAF2FB; color: #1D5FA8; font-size: 12px; font-weight: 600">Unit unconfirmed</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FDECEA; color: #B42318; font-size: 12px; font-weight: 600">Overdue</span>
+      </div>
+      <p style="margin: 0; font-size: 13px; line-height: 20px; color: #56605A">Rule: a value from outside KrishiTech always shows source and date; an expected quantity always shows Estimate; simulated data always shows Demo data.</p>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600">Core components</h2>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <div style="border: 1px solid #E3E6DF; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; color: #56605A">Tomato · Mapusa APMC</span>
+          <span style="font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums">₹2,100<span style="font-size: 14px; font-weight: 500; color: #56605A"> / quintal</span></span>
+          <span style="font-size: 13px; color: #56605A">Range ₹1,800 – ₹2,400 · modal</span>
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span style="padding: 2px 8px; border-radius: 999px; background: #FEF4E6; color: #B54708; font-size: 11.5px; font-weight: 600">Stale</span><span style="font-size: 11.5px; color: #56605A">data.gov.in · reported 26 Nov</span></div>
+          <span style="font-size: 11.5px; color: #6B4FA0">Sample values for design review</span>
+        </div>
+        <div style="border: 1px solid #E3E6DF; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 13px; font-weight: 600">Stage timeline</span>
+          <div style="display: flex; align-items: center; gap: 4px">
+            <span style="flex: 1; height: 8px; border-radius: 4px; background: #3E8E3A"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #3E8E3A"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #3E8E3A"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #3E8E3A"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #E6F2E0; outline: 2px dashed #3E8E3A; outline-offset: -2px"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #E3E6DF"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #E3E6DF"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #E3E6DF"></span><span style="flex: 1; height: 8px; border-radius: 4px; background: #E3E6DF"></span>
+          </div>
+          <span style="font-size: 12px; color: #56605A">Solid = you reported Vegetative · dashed = system estimate Flowering</span>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 10px; background: #FBF1D6">
+            <span style="font-size: 12px; font-weight: 600; color: #7A5A0E">Harvest window · Estimate</span>
+            <span style="font-size: 14px; font-weight: 600; color: #1E2420">10 – 24 Feb 2027</span>
+          </div>
+        </div>
+        <div style="border: 1px solid #E3E6DF; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; font-weight: 600">Match factor</span>
+          <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; border-radius: 999px; background: #E6F2E0; color: #3E8E3A; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700" aria-hidden="true">✓</span><span style="font-size: 13px; line-height: 18px">Harvest window 10–24 Feb fits the buyer's period 5–28 Feb</span></div>
+          <div style="display: flex; gap: 10px; align-items: flex-start"><span style="width: 20px; height: 20px; border-radius: 999px; background: #FBF1D6; color: #7A5A0E; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700" aria-hidden="true">~</span><span style="font-size: 13px; line-height: 18px">Estimate 6 q covers 60% of 10 q needed</span></div>
+        </div>
+        <div style="border: 1px solid #E3E6DF; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 13px; font-weight: 600">Task item</span>
+          <div style="display: flex; gap: 12px; align-items: center">
+            <button type="button" aria-label="Mark done" style="width: 28px; height: 28px; border-radius: 8px; border: 2px solid #1B5E43; background: #FFFFFF"></button>
+            <div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 500">Weeding, Plot B</span><span style="font-size: 12px; color: #B42318">Overdue · due 5 Dec</span></div>
+          </div>
+          <span style="font-size: 12px; color: #56605A">Source chip shows calendar, weather or you</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section style="background: #0B2A20; color: #FFFFFF; border-radius: 16px; padding: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #B8D3C3">Motion · micro</span><span style="font-size: 18px; font-weight: 600">150 ms</span><span style="font-size: 13px; color: #B8D3C3">Hover, press scale .98</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #B8D3C3">Motion · enter</span><span style="font-size: 18px; font-weight: 600">200 ms</span><span style="font-size: 13px; color: #B8D3C3">Cards fade up 8 px, 40 ms stagger</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #B8D3C3">Motion · page and modal</span><span style="font-size: 18px; font-weight: 600">300 ms</span><span style="font-size: 13px; color: #B8D3C3">Fade + 6 px, dialogs scale .97 → 1</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #B8D3C3">Reduced motion</span><span style="font-size: 18px; font-weight: 600">Opacity only</span><span style="font-size: 13px; color: #B8D3C3">No transforms, no stagger, charts static</span></div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

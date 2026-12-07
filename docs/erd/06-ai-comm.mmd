@@ -1,0 +1,121 @@
+erDiagram
+  APP_USER {
+    uuid id PK
+  }
+  CONVERSATION {
+    uuid id PK
+    uuid user_id FK
+    text channel "web | whatsapp"
+    timestamptz last_message_at
+  }
+  MESSAGE {
+    uuid id PK
+    uuid conversation_id FK
+    text role
+    text content
+    jsonb tool_calls
+    jsonb citations
+    text model
+  }
+  PENDING_AI_ACTION {
+    uuid id PK
+    uuid conversation_id FK
+    uuid user_id FK
+    text action_type
+    jsonb payload
+    text status
+    timestamptz expires_at
+  }
+  KNOWLEDGE_DOCUMENT {
+    uuid id PK
+    text title
+    text publisher
+    text source_url
+    date published_on
+    text licence
+    text status
+  }
+  KNOWLEDGE_CHUNK {
+    bigint id PK
+    uuid document_id FK
+    int chunk_index
+    text content
+    vector embedding
+    tsvector tsv
+  }
+  NEWS_SOURCE {
+    int id PK
+    text name
+    text type
+  }
+  NEWS_ARTICLE {
+    uuid id PK
+    int source_id FK
+    text url_hash UK
+    text title
+    timestamptz published_at
+  }
+  NEWS_INSIGHT {
+    bigint id PK
+    uuid article_id FK
+    numeric relevance
+    text event_type
+    text price_direction
+    numeric confidence
+  }
+  WHATSAPP_ACCOUNT_MAPPING {
+    uuid id PK
+    uuid user_id FK
+    text wa_id
+    text phone_e164
+    timestamptz verified_at
+    timestamptz consent_opted_in_at
+    timestamptz last_inbound_at
+    text status
+  }
+  WHATSAPP_LINK_CODE {
+    uuid id PK
+    uuid user_id FK
+    bytea code_hash
+    timestamptz expires_at
+    int attempts
+  }
+  WHATSAPP_WEBHOOK_EVENT {
+    bigint id PK
+    text event_key UK
+    jsonb payload
+    text status
+  }
+  WHATSAPP_MESSAGE {
+    uuid id PK
+    uuid mapping_id FK
+    text direction
+    text wa_message_id UK
+    uuid conversation_id FK
+    uuid notification_delivery_id FK
+    text status
+    bool is_simulated
+  }
+  WHATSAPP_CONVERSATION_STATE {
+    uuid mapping_id PK, FK
+    text flow
+    jsonb context
+    timestamptz expires_at
+  }
+  TTS_AUDIO {
+    int id PK
+    text text_hash
+    text language
+    uuid media_asset_id FK
+  }
+  APP_USER ||--o{ CONVERSATION : has
+  CONVERSATION ||--o{ MESSAGE : contains
+  CONVERSATION ||--o{ PENDING_AI_ACTION : proposes
+  KNOWLEDGE_DOCUMENT ||--o{ KNOWLEDGE_CHUNK : "split into"
+  NEWS_SOURCE ||--o{ NEWS_ARTICLE : publishes
+  NEWS_ARTICLE ||--o| NEWS_INSIGHT : "analysed as"
+  APP_USER ||--o| WHATSAPP_ACCOUNT_MAPPING : "verified link"
+  APP_USER ||--o{ WHATSAPP_LINK_CODE : requests
+  WHATSAPP_ACCOUNT_MAPPING ||--o{ WHATSAPP_MESSAGE : exchanges
+  WHATSAPP_ACCOUNT_MAPPING ||--o| WHATSAPP_CONVERSATION_STATE : "flow state"
+  CONVERSATION |o--o{ WHATSAPP_MESSAGE : "AI thread"

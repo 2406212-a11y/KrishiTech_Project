@@ -1,0 +1,84 @@
+erDiagram
+  PLOT {
+    uuid id PK
+    numeric lat
+    numeric lng
+  }
+  SENSOR_DEVICE {
+    uuid id PK
+    text serial_number UK
+    text model
+    uuid plot_id FK
+    int depth_cm
+    int expected_interval_sec
+    bytea token_hash
+    text status
+    timestamptz last_seen_at
+    bool is_simulated
+  }
+  SENSOR_CALIBRATION {
+    int id PK
+    uuid device_id FK
+    text metric
+    text method
+    jsonb coefficients
+    text soil_type
+    numeric rmse
+    timestamptz valid_from
+    bool is_active
+  }
+  SENSOR_READING {
+    bigint id PK
+    uuid device_id FK
+    text metric
+    timestamptz recorded_at
+    timestamptz received_at
+    numeric raw_value
+    numeric calibrated_value
+    int calibration_id FK
+    bool is_simulated
+  }
+  SENSOR_ALERT {
+    bigint id PK
+    uuid device_id FK
+    text alert_type
+    timestamptz opened_at
+    timestamptz resolved_at
+  }
+  WEATHER_LOCATION {
+    int id PK
+    numeric lat_grid
+    numeric lng_grid
+  }
+  WEATHER_SNAPSHOT {
+    bigint id PK
+    int location_id FK
+    text provider
+    timestamptz fetched_at
+    jsonb daily
+    bool is_simulated
+  }
+  WEATHER_ALERT {
+    bigint id PK
+    int location_id FK
+    text alert_type
+    timestamptz starts_at
+    int advisory_rule_id FK
+    bool official
+  }
+  ADVISORY_RULE {
+    int id PK
+    int crop_id FK
+    text_array stages
+    jsonb condition
+    text message
+    text source_url
+  }
+  PLOT ||--o{ SENSOR_DEVICE : carries
+  SENSOR_DEVICE ||--o{ SENSOR_CALIBRATION : "calibrated by"
+  SENSOR_DEVICE ||--o{ SENSOR_READING : produces
+  SENSOR_CALIBRATION |o--o{ SENSOR_READING : "applied to"
+  SENSOR_DEVICE ||--o{ SENSOR_ALERT : raises
+  WEATHER_LOCATION ||--o{ WEATHER_SNAPSHOT : caches
+  WEATHER_LOCATION ||--o{ WEATHER_ALERT : "alerts for"
+  ADVISORY_RULE |o--o{ WEATHER_ALERT : "crop-stage rule"

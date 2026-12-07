@@ -1,0 +1,118 @@
+erDiagram
+  FARM {
+    uuid id PK
+    uuid owner_id FK
+    text name
+    int district_id FK
+    numeric total_area
+    smallint area_unit_id FK
+    numeric area_ha
+    text location_precision
+  }
+  PLOT {
+    uuid id PK
+    uuid farm_id FK
+    text name
+    numeric area
+    numeric area_ha
+    text soil_type
+    text irrigation_method
+  }
+  CROP {
+    int id PK
+    text name UK
+    text category
+    smallint default_unit_id FK
+  }
+  CROP_VARIETY {
+    int id PK
+    int crop_id FK
+    text name
+    int duration_min_days
+    int duration_max_days
+    text duration_source
+  }
+  CROP_CALENDAR {
+    int id PK
+    int crop_id FK
+    int variety_id FK
+    smallint state_id FK
+    text season
+    text source_title
+    text source_url
+    int version
+  }
+  CROP_CALENDAR_STAGE {
+    int id PK
+    int calendar_id FK
+    text stage
+    int start_day
+    int end_day
+  }
+  CROP_CALENDAR_ACTIVITY {
+    int id PK
+    int calendar_id FK
+    text stage
+    text title
+    int day_offset
+  }
+  CROP_CYCLE {
+    uuid id PK
+    uuid farmer_id FK
+    uuid farm_id FK
+    uuid plot_id FK
+    int crop_id FK
+    int variety_id FK
+    date sowing_date
+    int expected_duration_days
+    text reported_stage
+    text estimated_stage
+    numeric expected_production_qty
+    text status
+  }
+  CROP_PROGRESS_UPDATE {
+    uuid id PK
+    uuid crop_cycle_id FK
+    uuid author_user_id FK
+    date update_date
+    text stage
+    jsonb observations
+    text source_channel
+    uuid corrects_update_id FK
+  }
+  CROP_PROGRESS_PHOTO {
+    uuid update_id PK, FK
+    uuid media_asset_id PK, FK
+  }
+  CROP_TASK {
+    uuid id PK
+    uuid farmer_id FK
+    uuid crop_cycle_id FK
+    text task_type
+    date due_date
+    text status
+    text origin
+  }
+  HARVEST_ESTIMATE {
+    uuid id PK
+    uuid crop_cycle_id FK
+    text method
+    date window_start
+    date window_end
+    numeric quantity_low
+    numeric quantity_high
+    bool is_current
+  }
+  FARM ||--o{ PLOT : contains
+  PLOT ||--o{ CROP_CYCLE : "hosts over time"
+  CROP ||--o{ CROP_VARIETY : has
+  CROP ||--o{ CROP_CALENDAR : "is scheduled by"
+  CROP_CALENDAR ||--o{ CROP_CALENDAR_STAGE : defines
+  CROP_CALENDAR ||--o{ CROP_CALENDAR_ACTIVITY : suggests
+  CROP ||--o{ CROP_CYCLE : "is grown in"
+  CROP_VARIETY |o--o{ CROP_CYCLE : "optionally"
+  CROP_CALENDAR |o--o{ CROP_CYCLE : "guides"
+  CROP_CYCLE ||--o{ CROP_PROGRESS_UPDATE : records
+  CROP_PROGRESS_UPDATE ||--o{ CROP_PROGRESS_PHOTO : "has photos"
+  CROP_CYCLE ||--o{ CROP_TASK : schedules
+  CROP_CYCLE ||--o{ HARVEST_ESTIMATE : "estimate history"

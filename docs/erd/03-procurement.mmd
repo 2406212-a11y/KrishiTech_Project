@@ -1,0 +1,124 @@
+erDiagram
+  CROP_AVAILABILITY {
+    uuid id PK
+    uuid crop_cycle_id FK
+    uuid farmer_id FK
+    int crop_id FK
+    date expected_from
+    date expected_to
+    numeric quantity_estimate
+    numeric expected_price_per_unit
+    text location_level
+    text status
+    timestamptz last_confirmed_at
+  }
+  BUYER_REQUIREMENT {
+    uuid id PK
+    uuid buyer_profile_id FK
+    int crop_id FK
+    int variety_id FK
+    numeric quantity
+    smallint unit_id FK
+    text grade_requirement
+    numeric price_min
+    numeric price_max
+    date period_start
+    date period_end
+    int delivery_district_id FK
+    text status
+  }
+  MATCH {
+    uuid id PK
+    uuid requirement_id FK
+    uuid availability_id FK
+    text engine_version
+    numeric overall_score
+    jsonb factors
+    text status
+  }
+  ENQUIRY {
+    uuid id PK
+    uuid requirement_id FK
+    uuid availability_id FK
+    uuid match_id FK
+    uuid buyer_profile_id FK
+    uuid farmer_id FK
+    text initiated_by
+    text status
+  }
+  ENQUIRY_MESSAGE {
+    uuid id PK
+    uuid enquiry_id FK
+    uuid sender_user_id FK
+    text body
+    text source_channel
+  }
+  OFFER {
+    uuid id PK
+    uuid match_id FK
+    uuid requirement_id FK
+    uuid availability_id FK
+    uuid buyer_profile_id FK
+    uuid farmer_id FK
+    text initiated_by
+    numeric quantity
+    numeric price_per_unit
+    text status
+    timestamptz expires_at
+  }
+  COUNTER_OFFER {
+    uuid id PK
+    uuid offer_id FK
+    int round_no
+    text proposed_by
+    numeric quantity
+    numeric price_per_unit
+    text status
+  }
+  PROCUREMENT_ORDER {
+    uuid id PK
+    text order_number UK
+    uuid offer_id FK, UK
+    uuid crop_cycle_id FK
+    numeric agreed_quantity
+    numeric agreed_price_per_unit
+    numeric fulfilled_quantity
+    text status
+  }
+  ORDER_STATUS_EVENT {
+    bigint id PK
+    uuid order_id FK
+    text from_status
+    text to_status
+    uuid actor_user_id FK
+  }
+  PRODUCE_LOT {
+    uuid id PK
+    text lot_code UK
+    uuid crop_cycle_id FK
+    date harvest_date
+    numeric actual_quantity
+    numeric reserved_quantity
+    numeric dispatched_quantity
+    numeric available_quantity "generated"
+    text grade
+    text status
+  }
+  LOT_ALLOCATION {
+    uuid id PK
+    uuid lot_id FK
+    uuid order_id FK
+    numeric quantity
+    text status
+  }
+  CROP_AVAILABILITY ||--o{ MATCH : "matched in"
+  BUYER_REQUIREMENT ||--o{ MATCH : "matched in"
+  MATCH |o--o{ ENQUIRY : starts
+  ENQUIRY ||--o{ ENQUIRY_MESSAGE : contains
+  MATCH |o--o{ OFFER : starts
+  ENQUIRY |o--o{ OFFER : "may lead to"
+  OFFER ||--o{ COUNTER_OFFER : "negotiation rounds"
+  OFFER ||--o| PROCUREMENT_ORDER : "accepted becomes"
+  PROCUREMENT_ORDER ||--o{ ORDER_STATUS_EVENT : history
+  PRODUCE_LOT ||--o{ LOT_ALLOCATION : reserves
+  PROCUREMENT_ORDER ||--o{ LOT_ALLOCATION : "fulfilled by"

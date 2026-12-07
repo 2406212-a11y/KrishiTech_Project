@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FAF8F3}
+a{color:#1B5E43}a:hover{color:#14503A}
+</style>
+</helmet>
+<div style="min-height: 920px; background: #FAF8F3; font-family: Inter, system-ui, sans-serif; color: #1E2420; display: flex; flex-wrap: wrap">
+
+  <nav aria-label="Admin navigation" style="flex: 1 1 240px; max-width: 260px; background: #0B2A20; color: #FFFFFF; padding: 24px 16px; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; font-size: 14px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 16px"><div style="width: 32px; height: 32px; border-radius: 10px; background: #1B5E43"></div><span style="font-weight: 700; font-size: 17px">KrishiTech <span style="font-weight: 500; color: #D9A21B; font-size: 13px">Admin</span></span></div>
+    <span style="padding: 10px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">OVERVIEW</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; background: #1B5E43; color: #FFFFFF; text-decoration: none; font-weight: 600">Dashboard</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Reports</a>
+    <span style="padding: 12px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">PEOPLE</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Users</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Buyer verification <span style="margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #D9A21B; color: #0B2A20; font-size: 12px; font-weight: 700">3</span></a>
+    <span style="padding: 12px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">CATALOGUE</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Crops &amp; varieties</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Calendars &amp; rules</a>
+    <span style="padding: 12px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">MARKET DATA</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Imports &amp; sync</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Markets, units, aliases</a>
+    <span style="padding: 12px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">OPERATIONS</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Crop cycles</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Procurement</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Sensors</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">WhatsApp</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">News &amp; knowledge</a>
+    <span style="padding: 12px 12px 4px; font-size: 11.5px; font-weight: 700; color: #8FB3A0; letter-spacing: .06em">SYSTEM</span>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Audit log</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Settings</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px"><h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 600">Platform overview</h1><span style="font-size: 15px; color: #56605A">Tuesday, 8 Dec 2026 · production</span></div>
+      <span style="padding: 4px 10px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Sample data for design review</span>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Farmers</span><span style="font-size: 30px; font-weight: 700">128</span><span style="font-size: 13px; color: #3E8E3A">+9 this week · 71 on WhatsApp</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Buyers</span><span style="font-size: 30px; font-weight: 700">14</span><span style="font-size: 13px; color: #7A5A0E">3 awaiting verification</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Active crop cycles</span><span style="font-size: 30px; font-weight: 700">211</span><span style="font-size: 13px; color: #B54708">34 not updated in 21 days</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Procurement</span><span style="font-size: 30px; font-weight: 700">9 · 6</span><span style="font-size: 13px; color: #56605A">open requirements · orders in progress</span></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Buyer verification queue</h2><a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none">Open queue</a></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #EEF0EB"><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Konkan Greens Traders</span><span style="font-size: 13px; color: #56605A">Trader · GST + APMC licence · submitted 2 days ago</span></div><button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #E6F2E0; color: #14503A; font: 600 14px Inter, sans-serif">Review</button></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #EEF0EB"><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Hotel Riviera Kitchens</span><span style="font-size: 13px; color: #56605A">Hotel · FSSAI licence · submitted 1 day ago</span></div><button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #E6F2E0; color: #14503A; font: 600 14px Inter, sans-serif">Review</button></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0"><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Sattari Farmers FPO</span><span style="font-size: 13px; color: #56605A">FPO · registration certificate · today</span></div><button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #E6F2E0; color: #14503A; font: 600 14px Inter, sans-serif">Review</button></div>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Market data health</h2><a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none">Imports &amp; sync</a></div>
+        <div style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 10px; height: 10px; margin-top: 6px; border-radius: 999px; background: #3E8E3A; flex-shrink: 0"></span><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">data.gov.in sync succeeded</span><span style="font-size: 13px; color: #56605A">7 Dec, 20:41 IST · Goa 6, Maharashtra 412, Karnataka 188 records · 597 new, 9 already known</span></div></div>
+        <div style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 10px; height: 10px; margin-top: 6px; border-radius: 999px; background: #D9A21B; flex-shrink: 0"></span><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Import #12 completed with rejections</span><span style="font-size: 13px; color: #56605A">AGMARKNET Maharashtra 2023 · 1,204 rows rejected · 6 unit aliases need confirming</span></div></div>
+        <div style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 10px; height: 10px; margin-top: 6px; border-radius: 999px; background: #B54708; flex-shrink: 0"></span><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">4 price conflicts to review</span><span style="font-size: 13px; color: #56605A">Same market and day reported with different prices by two sources</span></div></div>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 18px; font-weight: 600">WhatsApp · last 24 hours</h2><span style="padding: 3px 9px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 12px; font-weight: 600">Cloud API · live</span></div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+          <div style="display: flex; flex-direction: column"><span style="font-size: 24px; font-weight: 700">186</span><span style="font-size: 13px; color: #56605A">received</span></div>
+          <div style="display: flex; flex-direction: column"><span style="font-size: 24px; font-weight: 700">203</span><span style="font-size: 13px; color: #56605A">sent</span></div>
+          <div style="display: flex; flex-direction: column"><span style="font-size: 24px; font-weight: 700">197</span><span style="font-size: 13px; color: #56605A">delivered</span></div>
+          <div style="display: flex; flex-direction: column"><span style="font-size: 24px; font-weight: 700; color: #B42318">2</span><span style="font-size: 13px; color: #56605A">failed</span></div>
+        </div>
+        <span style="font-size: 13px; color: #56605A">Failed: 1 template outside window not approved yet · 1 number opted out</span>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Soil sensors</h2><a href="#" style="font-size: 14px; font-weight: 600; text-decoration: none">Manage</a></div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #EEF0EB"><span>KT-SN-001 · Plot B, Assonora</span><span style="color: #3E8E3A; font-weight: 600">Online · calibrated</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #EEF0EB"><span>KT-SN-002 · Plot A, Assonora</span><span style="color: #B54708; font-weight: 600">Online · uncalibrated</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #EEF0EB"><span>KT-SN-003 · unassigned</span><span style="color: #B42318; font-weight: 600">Offline 6 h</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0"><span>KT-SIM-01 · demo plot</span><span style="padding: 2px 8px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Demo data</span></div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
