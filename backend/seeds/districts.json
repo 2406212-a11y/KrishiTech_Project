@@ -1,0 +1,336 @@
+{
+ "_source": "Districts for the three active states (Goa 2, Maharashtra 36, Karnataka 31) by commonly used official names, with former names kept to help match AGMARKNET market data. TO VERIFY against the Local Government Directory before Phase 3: recent changes (e.g. any new Goa district, Ramanagara renaming) and LGD codes. Centroids are filled in Phase 3 from a cited source.",
+ "districts": {
+  "GA": [
+   {
+    "name": "North Goa",
+    "former_names": []
+   },
+   {
+    "name": "South Goa",
+    "former_names": []
+   }
+  ],
+  "MH": [
+   {
+    "name": "Ahilyanagar",
+    "former_names": [
+     "Ahmednagar"
+    ]
+   },
+   {
+    "name": "Akola",
+    "former_names": []
+   },
+   {
+    "name": "Amravati",
+    "former_names": []
+   },
+   {
+    "name": "Beed",
+    "former_names": []
+   },
+   {
+    "name": "Bhandara",
+    "former_names": []
+   },
+   {
+    "name": "Buldhana",
+    "former_names": []
+   },
+   {
+    "name": "Chandrapur",
+    "former_names": []
+   },
+   {
+    "name": "Chhatrapati Sambhajinagar",
+    "former_names": [
+     "Aurangabad"
+    ]
+   },
+   {
+    "name": "Dharashiv",
+    "former_names": [
+     "Osmanabad"
+    ]
+   },
+   {
+    "name": "Dhule",
+    "former_names": []
+   },
+   {
+    "name": "Gadchiroli",
+    "former_names": []
+   },
+   {
+    "name": "Gondia",
+    "former_names": []
+   },
+   {
+    "name": "Hingoli",
+    "former_names": []
+   },
+   {
+    "name": "Jalgaon",
+    "former_names": []
+   },
+   {
+    "name": "Jalna",
+    "former_names": []
+   },
+   {
+    "name": "Kolhapur",
+    "former_names": []
+   },
+   {
+    "name": "Latur",
+    "former_names": []
+   },
+   {
+    "name": "Mumbai City",
+    "former_names": [
+     "Mumbai"
+    ]
+   },
+   {
+    "name": "Mumbai Suburban",
+    "former_names": []
+   },
+   {
+    "name": "Nagpur",
+    "former_names": []
+   },
+   {
+    "name": "Nanded",
+    "former_names": []
+   },
+   {
+    "name": "Nandurbar",
+    "former_names": []
+   },
+   {
+    "name": "Nashik",
+    "former_names": [
+     "Nasik"
+    ]
+   },
+   {
+    "name": "Palghar",
+    "former_names": []
+   },
+   {
+    "name": "Parbhani",
+    "former_names": []
+   },
+   {
+    "name": "Pune",
+    "former_names": [
+     "Poona"
+    ]
+   },
+   {
+    "name": "Raigad",
+    "former_names": []
+   },
+   {
+    "name": "Ratnagiri",
+    "former_names": []
+   },
+   {
+    "name": "Sangli",
+    "former_names": []
+   },
+   {
+    "name": "Satara",
+    "former_names": []
+   },
+   {
+    "name": "Sindhudurg",
+    "former_names": []
+   },
+   {
+    "name": "Solapur",
+    "former_names": [
+     "Sholapur"
+    ]
+   },
+   {
+    "name": "Thane",
+    "former_names": []
+   },
+   {
+    "name": "Wardha",
+    "former_names": []
+   },
+   {
+    "name": "Washim",
+    "former_names": []
+   },
+   {
+    "name": "Yavatmal",
+    "former_names": []
+   }
+  ],
+  "KA": [
+   {
+    "name": "Bagalkote",
+    "former_names": [
+     "Bagalkot"
+    ]
+   },
+   {
+    "name": "Ballari",
+    "former_names": [
+     "Bellary"
+    ]
+   },
+   {
+    "name": "Belagavi",
+    "former_names": [
+     "Belgaum"
+    ]
+   },
+   {
+    "name": "Bengaluru Rural",
+    "former_names": [
+     "Bangalore Rural"
+    ]
+   },
+   {
+    "name": "Bengaluru Urban",
+    "former_names": [
+     "Bangalore",
+     "Bangalore Urban"
+    ]
+   },
+   {
+    "name": "Bidar",
+    "former_names": []
+   },
+   {
+    "name": "Chamarajanagar",
+    "former_names": [
+     "Chamarajanagara"
+    ]
+   },
+   {
+    "name": "Chikkaballapur",
+    "former_names": [
+     "Chikkaballapura"
+    ]
+   },
+   {
+    "name": "Chikkamagaluru",
+    "former_names": [
+     "Chikmagalur"
+    ]
+   },
+   {
+    "name": "Chitradurga",
+    "former_names": []
+   },
+   {
+    "name": "Dakshina Kannada",
+    "former_names": [
+     "Mangalore"
+    ]
+   },
+   {
+    "name": "Davanagere",
+    "former_names": [
+     "Davangere"
+    ]
+   },
+   {
+    "name": "Dharwad",
+    "former_names": []
+   },
+   {
+    "name": "Gadag",
+    "former_names": []
+   },
+   {
+    "name": "Hassan",
+    "former_names": []
+   },
+   {
+    "name": "Haveri",
+    "former_names": []
+   },
+   {
+    "name": "Kalaburagi",
+    "former_names": [
+     "Gulbarga"
+    ]
+   },
+   {
+    "name": "Kodagu",
+    "former_names": [
+     "Coorg"
+    ]
+   },
+   {
+    "name": "Kolar",
+    "former_names": []
+   },
+   {
+    "name": "Koppal",
+    "former_names": []
+   },
+   {
+    "name": "Mandya",
+    "former_names": []
+   },
+   {
+    "name": "Mysuru",
+    "former_names": [
+     "Mysore"
+    ]
+   },
+   {
+    "name": "Raichur",
+    "former_names": []
+   },
+   {
+    "name": "Ramanagara",
+    "former_names": []
+   },
+   {
+    "name": "Shivamogga",
+    "former_names": [
+     "Shimoga"
+    ]
+   },
+   {
+    "name": "Tumakuru",
+    "former_names": [
+     "Tumkur"
+    ]
+   },
+   {
+    "name": "Udupi",
+    "former_names": []
+   },
+   {
+    "name": "Uttara Kannada",
+    "former_names": [
+     "Karwar"
+    ]
+   },
+   {
+    "name": "Vijayanagara",
+    "former_names": []
+   },
+   {
+    "name": "Vijayapura",
+    "former_names": [
+     "Bijapur"
+    ]
+   },
+   {
+    "name": "Yadgir",
+    "former_names": []
+   }
+  ]
+ }
+}

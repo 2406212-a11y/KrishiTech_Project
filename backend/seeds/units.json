@@ -1,0 +1,77 @@
+{
+ "_source": "Base units: kg (mass), pieces (count), hectare (area). Factors: 1 quintal = 100 kg; 1 tonne = 1000 kg; 1 acre = 0.40468564 ha; 1 guntha = 1/40 acre = 101.17 m². Raw market units such as 'Qui' are NOT seeded as confirmed units; they arrive as UNCONFIRMED:<raw> in Phase 5.",
+ "units": [
+  {
+   "code": "KG",
+   "name": "Kilogram",
+   "kind": "mass",
+   "to_base": "1",
+   "display_decimals": 3,
+   "confirmed": true
+  },
+  {
+   "code": "QUINTAL",
+   "name": "Quintal (100 kg)",
+   "kind": "mass",
+   "to_base": "100",
+   "display_decimals": 2,
+   "confirmed": true
+  },
+  {
+   "code": "TONNE",
+   "name": "Tonne (1000 kg)",
+   "kind": "mass",
+   "to_base": "1000",
+   "display_decimals": 3,
+   "confirmed": true
+  },
+  {
+   "code": "NOS",
+   "name": "Number (pieces)",
+   "kind": "count",
+   "to_base": "1",
+   "display_decimals": 0,
+   "confirmed": true
+  },
+  {
+   "code": "DOZEN",
+   "name": "Dozen (12 pieces)",
+   "kind": "count",
+   "to_base": "12",
+   "display_decimals": 0,
+   "confirmed": true
+  },
+  {
+   "code": "HECTARE",
+   "name": "Hectare",
+   "kind": "area",
+   "to_base": "1",
+   "display_decimals": 4,
+   "confirmed": true
+  },
+  {
+   "code": "ACRE",
+   "name": "Acre",
+   "kind": "area",
+   "to_base": "0.40468564",
+   "display_decimals": 4,
+   "confirmed": true
+  },
+  {
+   "code": "GUNTHA",
+   "name": "Guntha (1/40 acre)",
+   "kind": "area",
+   "to_base": "0.01011714",
+   "display_decimals": 4,
+   "confirmed": true
+  },
+  {
+   "code": "SQ_M",
+   "name": "Square metre",
+   "kind": "area",
+   "to_base": "0.0001",
+   "display_decimals": 1,
+   "confirmed": true
+  }
+ ]
+}

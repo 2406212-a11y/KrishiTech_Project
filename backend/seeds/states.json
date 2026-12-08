@@ -1,0 +1,185 @@
+{
+ "_source": "28 states and 8 union territories of India. `code` is a KrishiTech short code (vehicle-registration style), not an LGD or ISO code. lgd_code is left empty until filled from the Local Government Directory (lgdirectory.gov.in).",
+ "states": [
+  {
+   "name": "Andaman and Nicobar Islands",
+   "code": "AN",
+   "is_active": false
+  },
+  {
+   "name": "Andhra Pradesh",
+   "code": "AP",
+   "is_active": false
+  },
+  {
+   "name": "Arunachal Pradesh",
+   "code": "AR",
+   "is_active": false
+  },
+  {
+   "name": "Assam",
+   "code": "AS",
+   "is_active": false
+  },
+  {
+   "name": "Bihar",
+   "code": "BR",
+   "is_active": false
+  },
+  {
+   "name": "Chandigarh",
+   "code": "CH",
+   "is_active": false
+  },
+  {
+   "name": "Chhattisgarh",
+   "code": "CG",
+   "is_active": false
+  },
+  {
+   "name": "Dadra and Nagar Haveli and Daman and Diu",
+   "code": "DD",
+   "is_active": false
+  },
+  {
+   "name": "Delhi",
+   "code": "DL",
+   "is_active": false
+  },
+  {
+   "name": "Goa",
+   "code": "GA",
+   "is_active": true
+  },
+  {
+   "name": "Gujarat",
+   "code": "GJ",
+   "is_active": false
+  },
+  {
+   "name": "Haryana",
+   "code": "HR",
+   "is_active": false
+  },
+  {
+   "name": "Himachal Pradesh",
+   "code": "HP",
+   "is_active": false
+  },
+  {
+   "name": "Jammu and Kashmir",
+   "code": "JK",
+   "is_active": false
+  },
+  {
+   "name": "Jharkhand",
+   "code": "JH",
+   "is_active": false
+  },
+  {
+   "name": "Karnataka",
+   "code": "KA",
+   "is_active": true
+  },
+  {
+   "name": "Kerala",
+   "code": "KL",
+   "is_active": false
+  },
+  {
+   "name": "Ladakh",
+   "code": "LA",
+   "is_active": false
+  },
+  {
+   "name": "Lakshadweep",
+   "code": "LD",
+   "is_active": false
+  },
+  {
+   "name": "Madhya Pradesh",
+   "code": "MP",
+   "is_active": false
+  },
+  {
+   "name": "Maharashtra",
+   "code": "MH",
+   "is_active": true
+  },
+  {
+   "name": "Manipur",
+   "code": "MN",
+   "is_active": false
+  },
+  {
+   "name": "Meghalaya",
+   "code": "ML",
+   "is_active": false
+  },
+  {
+   "name": "Mizoram",
+   "code": "MZ",
+   "is_active": false
+  },
+  {
+   "name": "Nagaland",
+   "code": "NL",
+   "is_active": false
+  },
+  {
+   "name": "Odisha",
+   "code": "OD",
+   "is_active": false
+  },
+  {
+   "name": "Puducherry",
+   "code": "PY",
+   "is_active": false
+  },
+  {
+   "name": "Punjab",
+   "code": "PB",
+   "is_active": false
+  },
+  {
+   "name": "Rajasthan",
+   "code": "RJ",
+   "is_active": false
+  },
+  {
+   "name": "Sikkim",
+   "code": "SK",
+   "is_active": false
+  },
+  {
+   "name": "Tamil Nadu",
+   "code": "TN",
+   "is_active": false
+  },
+  {
+   "name": "Telangana",
+   "code": "TG",
+   "is_active": false
+  },
+  {
+   "name": "Tripura",
+   "code": "TR",
+   "is_active": false
+  },
+  {
+   "name": "Uttar Pradesh",
+   "code": "UP",
+   "is_active": false
+  },
+  {
+   "name": "Uttarakhand",
+   "code": "UK",
+   "is_active": false
+  },
+  {
+   "name": "West Bengal",
+   "code": "WB",
+   "is_active": false
+  }
+ ]
+}

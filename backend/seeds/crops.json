@@ -1,0 +1,258 @@
+{
+ "_source": "The 20 agreed crops (spec). default_lifecycle_type and allowed_lifecycle_types are an initial classification for review by the team's agronomy lead (assumption A10); admins can change both at any time without code changes, and farmers choose among the allowed types per crop cycle. Local names are added after review.",
+ "crops": [
+  {
+   "name": "Paddy",
+   "scientific_name": "Oryza sativa",
+   "category": "cereal",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": "Multi-harvest allowed for ratoon rice.",
+   "local_names": {}
+  },
+  {
+   "name": "Coconut",
+   "scientific_name": "Cocos nucifera",
+   "category": "plantation",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "NOS",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Cashew Nut",
+   "scientific_name": "Anacardium occidentale",
+   "category": "plantation",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Arecanut",
+   "scientific_name": "Areca catechu",
+   "category": "plantation",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Mango",
+   "scientific_name": "Mangifera indica",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Banana",
+   "scientific_name": "Musa spp.",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial",
+    "annual_single_harvest"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": "Perennial by default (ratoon practice); single harvest allowed for a plant crop without ratoon.",
+   "local_names": {}
+  },
+  {
+   "name": "Pineapple",
+   "scientific_name": "Ananas comosus",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial",
+    "annual_single_harvest"
+   ],
+   "default_unit": "NOS",
+   "lifecycle_note": "Perennial by default (ratoon practice); single harvest allowed for one crop cycle.",
+   "local_names": {}
+  },
+  {
+   "name": "Jackfruit",
+   "scientific_name": "Artocarpus heterophyllus",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "NOS",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Grapes",
+   "scientific_name": "Vitis vinifera",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Pomegranate",
+   "scientific_name": "Punica granatum",
+   "category": "fruit",
+   "default_lifecycle_type": "perennial",
+   "allowed_lifecycle_types": [
+    "perennial"
+   ],
+   "default_unit": "KG",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Tomato",
+   "scientific_name": "Solanum lycopersicum",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_multi_harvest",
+   "allowed_lifecycle_types": [
+    "annual_multi_harvest",
+    "annual_single_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Onion",
+   "scientific_name": "Allium cepa",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Potato",
+   "scientific_name": "Solanum tuberosum",
+   "category": "tuber",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Brinjal",
+   "scientific_name": "Solanum melongena",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_multi_harvest",
+   "allowed_lifecycle_types": [
+    "annual_multi_harvest",
+    "annual_single_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Green Chilli",
+   "scientific_name": "Capsicum annuum",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_multi_harvest",
+   "allowed_lifecycle_types": [
+    "annual_multi_harvest",
+    "annual_single_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Okra",
+   "scientific_name": "Abelmoschus esculentus",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_multi_harvest",
+   "allowed_lifecycle_types": [
+    "annual_multi_harvest",
+    "annual_single_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Cabbage",
+   "scientific_name": "Brassica oleracea var. capitata",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Cauliflower",
+   "scientific_name": "Brassica oleracea var. botrytis",
+   "category": "vegetable",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  },
+  {
+   "name": "Dry Chilli",
+   "scientific_name": "Capsicum annuum",
+   "category": "spice",
+   "default_lifecycle_type": "annual_multi_harvest",
+   "allowed_lifecycle_types": [
+    "annual_multi_harvest",
+    "annual_single_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": "Separate from Green Chilli in the catalogue and in market data.",
+   "local_names": {}
+  },
+  {
+   "name": "Sweet Potato",
+   "scientific_name": "Ipomoea batatas",
+   "category": "tuber",
+   "default_lifecycle_type": "annual_single_harvest",
+   "allowed_lifecycle_types": [
+    "annual_single_harvest",
+    "annual_multi_harvest"
+   ],
+   "default_unit": "QUINTAL",
+   "lifecycle_note": null,
+   "local_names": {}
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+"""Imports every model module so Base.metadata is complete (used by Alembic and tests)."""
+
+from app.core import models as _core  # noqa: F401  (naming convention)
+from app.jobs import models as _jobs  # noqa: F401
+from app.modules.identity import models as _identity  # noqa: F401
+from app.modules.media import models as _media  # noqa: F401
+from app.modules.notifications import models as _notifications  # noqa: F401
+from app.modules.platform import models as _platform  # noqa: F401
+from app.modules.reference import models as _reference  # noqa: F401

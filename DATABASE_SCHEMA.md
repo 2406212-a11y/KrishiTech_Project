@@ -136,6 +136,7 @@ Domain diagrams: [identity](docs/erd/01-identity.svg) · [farm & crop](docs/erd/
 | full_name | text not null | |
 | phone_e164 | text unique null | Required for farmers (CHECK) |
 | email | citext unique null | Required for buyers and admins (CHECK) |
+| email_verified_at | timestamptz null | Set when an email link is confirmed; only verified emails receive reset links |
 | password_hash | text not null | argon2id |
 | status | text not null | `active` · `suspended` · `deactivated` |
 | preferred_language | text not null default `en` | `en` · `kok` · `mr` · `hi` |
@@ -143,10 +144,10 @@ Domain diagrams: [identity](docs/erd/01-identity.svg) · [farm & crop](docs/erd/
 | created_at, updated_at | timestamptz | |
 
 ### `user_session`
-`id uuid PK`, `user_id → app_user`, `token_hash bytea unique` (SHA-256 of cookie token), `csrf_hash bytea`, `created_at`, `expires_at`, `last_seen_at`, `ip inet`, `user_agent text`, `revoked_at`. Index `(user_id) WHERE revoked_at IS NULL`.
+`id uuid PK`, `user_id → app_user`, `token_hash bytea unique` (SHA-256 of cookie token), `csrf_hash bytea`, `created_at`, `expires_at`, `last_seen_at`, `ip inet`, `user_agent text`, `revoked_at`, `revoke_reason`. Index `(user_id) WHERE revoked_at IS NULL`.
 
 ### `admin_invite`
-`id uuid PK`, `email citext`, `token_hash bytea unique`, `invited_by → app_user`, `expires_at`, `accepted_at`, `accepted_user_id → app_user`. Single use; 48-hour expiry.
+`id uuid PK`, `email citext`, `token_hash bytea unique`, `invited_by → app_user`, `expires_at`, `accepted_at`, `accepted_user_id → app_user`, `revoked_at`. Single use; 48-hour expiry.
 
 ### `password_reset_token`
 | Column | Type | Notes |
@@ -164,7 +165,7 @@ Domain diagrams: [identity](docs/erd/01-identity.svg) · [farm & crop](docs/erd/
 Index `(user_id) WHERE used_at IS NULL AND revoked_at IS NULL`. Workflow in [docs/WORKFLOWS.md](docs/WORKFLOWS.md#5-forgotten-password-and-reset).
 
 ### `farmer_profile`
-`user_id uuid PK → app_user`, `village`, `taluka`, `district_id → district`, `state_id → state`, `farming_experience_years smallint`, `primary_language`, timestamps.
+`user_id uuid PK → app_user`, `village`, `taluka`, `state_id → state`, `district_id` (composite FK `(state_id, district_id) → district(state_id, id)`), `farming_experience_years smallint`, `share_village_with_buyers bool default false`, timestamps. Language lives on `app_user.preferred_language`.
 
 ### `buyer_profile`
 | Column | Type | Notes |
@@ -174,7 +175,7 @@ Index `(user_id) WHERE used_at IS NULL AND revoked_at IS NULL`. Workflow in [doc
 | business_name | text not null | |
 | business_type | text | `trader` · `processor` · `retailer` · `exporter` · `hotel_restaurant` · `fpo` · `institution` · `other` |
 | gstin, fssai_licence, apmc_licence | text null | Format-validated; not externally verified in v1 |
-| address_line, district_id, state_id, pincode | | |
+| address_line, state_id, district_id, pincode | | Composite FK `(state_id, district_id) → district(state_id, id)`; pincode 6 digits |
 | contact_phone | text | |
 | verification_status | text not null default `unsubmitted` | `unsubmitted` · `pending` · `verified` · `rejected` · `suspended` |
 | verified_at, verified_by | | |
@@ -183,17 +184,17 @@ Index `(user_id) WHERE used_at IS NULL AND revoked_at IS NULL`. Workflow in [doc
 Request: `id`, `buyer_profile_id`, `submitted_at`, `status` (`pending`·`approved`·`rejected`·`needs_info`), `reviewer_id`, `reviewed_at`, `reviewer_notes`. Document: `(request_id, media_asset_id)` PK, `doc_type` (`gst_certificate`·`fssai_licence`·`apmc_licence`·`shop_establishment`·`other`).
 
 ### `media_asset`
-`id uuid PK`, `owner_user_id`, `purpose` (`crop_photo`·`lot_photo`·`verification_doc`·`import_file`·`knowledge_doc`·`tts_audio`·`backup`), `storage_key text unique`, `content_type`, `size_bytes`, `sha256`, `width`, `height`, `variants jsonb` (thumbnail/web keys), `source_channel` (`web`·`whatsapp`·`system`), `exif_stripped bool`, `created_at`, `deleted_at`.
+`id uuid PK`, `owner_user_id`, `purpose` (`crop_photo`·`lot_photo`·`verification_doc`·`import_file`·`knowledge_doc`·`tts_audio`·`backup`), `storage_key text unique`, `content_type`, `size_bytes`, `sha256`, `width`, `height`, `variants jsonb` (thumbnail/web keys), `source_channel` (`web`·`whatsapp`·`system`), `exif_stripped bool`, `is_simulated`, `created_at`, `deleted_at`.
 
 ### `notification` / `notification_delivery`
-Notification: `id`, `user_id`, `type` (e.g. `offer_received`, `task_due`, `price_alert`, `order_update`, `verification_result`, `sensor_offline`, `weather_alert`), `title`, `body`, `data jsonb`, `entity_type`, `entity_id`, `priority`, `read_at`, `created_at`. Index `(user_id, created_at desc)`, partial `(user_id) WHERE read_at IS NULL`.
+Notification: `id`, `user_id`, `type` (`offer_received`, `offer_update`, `order_update`, `task_due`, `price_alert`, `verification_result`, `sensor_offline`, `weather_alert`, `harvest_recorded`, `account_security`, `system`), `title`, `body`, `data jsonb`, `entity_type`, `entity_id`, `priority`, `read_at`, `created_at`. Index `(user_id, created_at desc)`, partial `(user_id) WHERE read_at IS NULL`.
 Delivery: `id`, `notification_id`, `channel` (`in_app`·`whatsapp`), `status` (`pending`·`sent`·`delivered`·`read`·`failed`·`skipped`), `skip_reason`, `attempts`, `next_retry_at`, `last_error`, `provider_message_id`, `is_simulated`, timestamps. Index `(status, next_retry_at)`.
 
 ### `audit_log`
 `id bigint PK`, `actor_user_id`, `actor_type` (`user`·`system`·`job`·`whatsapp`·`device`·`assistant`), `action` (e.g. `buyer.verify`, `offer.accept`, `import.commit`), `entity_type`, `entity_id`, `changes jsonb` (before/after of changed fields only), `ip`, `user_agent`, `request_id`, `created_at`. Indexes `(entity_type, entity_id)`, `(actor_user_id, created_at desc)`, `(created_at)`.
 
 ### `job_run`, `app_setting`
-`job_run`: `id`, `job_name`, `started_at`, `finished_at`, `status` (`running`·`succeeded`·`failed`·`skipped_locked`), `stats jsonb`, `error`. `app_setting`: `key text PK`, `value jsonb`, `updated_by`, `updated_at` (stale-price threshold, match weights, reminder hours…).
+`job_run`: `id`, `job_name`, `started_at`, `finished_at`, `status` (`running`·`succeeded`·`failed`·`skipped_locked`), `stats jsonb`, `error`. `app_setting`: `key text PK`, `value jsonb`, `description`, `updated_by`, `updated_at` (stale-price threshold, match weights, reminder hours…).
 
 ---
 
@@ -202,13 +203,13 @@ Delivery: `id`, `notification_id`, `channel` (`in_app`·`whatsapp`), `status` (`
 | Table | Key columns | Constraints / notes |
 |---|---|---|
 | `state` | `id smallint`, `name`, `code` (GA/MH/KA…), `lgd_code` | unique `code`; seeded for all states, active flag for Goa/MH/KA |
-| `district` | `id`, `state_id`, `name`, `lgd_code`, `centroid_lat`, `centroid_lng` | unique `(state_id, name)`; centroids used for distance when no coordinates |
+| `district` | `id`, `state_id`, `name`, `lgd_code`, `former_names text[]`, `centroid_lat`, `centroid_lng` | unique `(state_id, name)`, unique `(state_id, id)` for composite FKs; former names (e.g. Belgaum → Belagavi) help match market data; centroids used for distance when no coordinates |
 | `market` | `id`, `district_id`, `name`, `market_type` (`apmc`·`sub_yard`·`other`), `lat`, `lng`, `is_active` | unique `(district_id, name)` |
 | `market_alias` | `market_id`, `source`, `raw_state`, `raw_district`, `raw_market`, `confirmed` | unique `(source, raw_state, raw_district, raw_market)`; preserves original strings |
-| `unit` | `id smallint`, `code` (`KG`, `QUINTAL`, `TONNE`, `NOS`, `ACRE`, `HECTARE`, `GUNTHA`, `UNCONFIRMED:<raw>`…), `kind` (`mass`·`count`·`area`·`unconfirmed`), `to_base numeric` (kg or hectare), `confirmed bool` | A raw unit with no confirmed meaning gets its own `UNCONFIRMED:<raw>` unit so it is never merged with a real one |
+| `unit` | `id smallint`, `code` (`KG`, `QUINTAL`, `TONNE`, `NOS`, `DOZEN`, `ACRE`, `HECTARE`, `GUNTHA`, `SQ_M`, `UNCONFIRMED:<raw>`…), `name`, `kind` (`mass`·`count`·`area`·`unconfirmed`), `to_base numeric` (kg, pieces or hectare), `display_decimals`, `confirmed bool`, `source_note` | CHECK: confirmed ⇔ has a positive `to_base` and a real kind | A raw unit with no confirmed meaning gets its own `UNCONFIRMED:<raw>` unit so it is never merged with a real one |
 | `unit_alias` | `raw_text`, `source`, `unit_id`, `confirmed`, `confirmed_by`, `note` | unique `(source, raw_text)`; e.g. `Quintal`→`QUINTAL` confirmed, `Qui`→`UNCONFIRMED:Qui` until documented |
 | `crop` | `id`, `name`, `local_names jsonb` (kok/mr/hi), `scientific_name`, `category` (`cereal`·`vegetable`·`fruit`·`plantation`·`spice`·`tuber`·`pulse`·`oilseed`), `default_lifecycle_type` not null and `allowed_lifecycle_types text[]` not null (values `annual_single_harvest`·`annual_multi_harvest`·`perennial`; CHECK default ∈ allowed), `default_unit_id`, `is_active`, `created_by` | unique `name`; 20 seeded crops (below); admin-editable |
-| `crop_variety` | `crop_id`, `name`, `duration_min_days`, `duration_max_days`, `duration_source`, `notes` | unique `(crop_id, name)`; durations only with a source |
+| `crop_variety` | `crop_id`, `name`, `duration_min_days`, `duration_max_days`, `duration_source`, `notes`, `is_active` | unique `(crop_id, name)`; durations only with a source (CHECK) |
 | `crop_calendar` | `crop_id`, `variety_id?`, `state_id?`, `season` (`kharif`·`rabi`·`summer`·`perennial`·`any`), `anchor` (`days_after_sowing`·`annual_season`), `season_start_month`, `season_start_day` (annual-season calendars only), `name`, `source_title`, `source_url`, `version`, `is_active` | Calendars are configurable and cited; none invented. Annual crops use `days_after_sowing`; perennials use `annual_season` (offsets restart each season) |
 | `crop_calendar_stage` | `calendar_id`, `stage`, `start_day`, `end_day` | days after sowing/transplanting, or after the season start for `annual_season` calendars |
 | `crop_calendar_activity` | `calendar_id`, `stage`, `title`, `description`, `day_offset`, `recurrence_days` | generates `crop_task` rows |
@@ -487,6 +488,8 @@ Forecast: `id bigint`, `model_id`, `issued_on`, `target_date`, `horizon_days`, `
 
 - Alembic, one revision per change, reviewed; `alembic check` in CI fails on model/migration drift.
 - Alembic uses the **direct** (non-pooled) Neon URL; the app uses the **pooled** URL with psycopg `prepare_threshold=None` (PgBouncer transaction mode).
+- Migration order: `0001` (Phase 2) creates identity, reference (geography, units, crop catalogue and calendars), media, notifications, audit, jobs and settings. Market reference tables (`market`, aliases, `commodity`, `market_variety`, `grade`, `unit_alias`) come with the first market migration in Phase 5; farms/crop cycles in Phase 3; procurement in Phase 4.
+- Reference rows are seeded by `python -m app.cli seed-reference` from `backend/seeds/*.json` (idempotent; never overwrites admin edits unless `--update`).
 - Destructive changes require a two-step migration (add → backfill → drop in a later release).
 - The first market migration seeds `grade(name='Unspecified')` and creates `market_variety` with an `Unspecified` row inserted for every commodity (trigger on `commodity` insert, plus a backfill), **before** `price_observation` is created with `variety_id`, `grade_id` and `unit_id` as `NOT NULL`. A migration test asserts these columns are non-nullable and that the composite variety FK exists.
 - UUIDs: models use `default=uuid.uuid4` (Python 3.12 standard library) and migrations add `server_default=sa.text('gen_random_uuid()')`.
