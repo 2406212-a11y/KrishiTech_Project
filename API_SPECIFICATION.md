@@ -103,7 +103,7 @@ Public registration never accepts a `role` field.
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `/crop-cycles?status=&crop=&farm=` | F | My cycles |
-| POST | `/crop-cycles` | F | Create (plot, crop, variety, sowing/planting date + precision, area, plant count, method, expected duration/production) → `lifecycle_type` copied from the crop; generates calendar tasks + first harvest estimate (perennials: for `current_season_label`) |
+| POST | `/crop-cycles` | F | Create (plot, crop, variety, sowing/planting date + precision, area, plant count, method, expected duration/production) + optional `lifecycle_type` (one of the crop's `allowed_lifecycle_types`; default the crop's `default_lifecycle_type`) and `lifecycle_note` → 422 `lifecycle_not_allowed` otherwise; generates calendar tasks + first harvest estimate (perennials: for `current_season_label`) |
 | GET | `/crop-cycles/{id}` | F | Detail: lifecycle type, timeline, reported vs estimated stage, current estimate, tasks, updates, harvest events with their lots, availability, orders |
 | PATCH | `/crop-cycles/{id}` | F | Edit allowed fields (history-relevant fields audited) |
 | POST | `/crop-cycles/{id}/status` | F | Explicit transitions only: `active`, `abandoned`, `close` (annual multi-harvest → `completed`), `retire` (perennial → `retired`), `start_season` (perennial: sets `current_season_label`). Harvest-driven transitions happen only through harvest events. Disallowed transition → 409 `invalid_cycle_transition` |
@@ -112,7 +112,7 @@ Public registration never accepts a `role` field.
 | GET | `/crop-cycles/{id}/harvest-estimates` | F | Estimate history |
 | POST | `/crop-cycles/{id}/harvest-estimates` | F | Farmer-entered estimate (window, quantity range) |
 | GET | `/crop-cycles/{id}/harvest-events` | F | Harvest events in sequence, each with its lots and allocation totals |
-| POST | `/crop-cycles/{id}/harvest-events` | F | **Record a harvest event**: `harvest_date`, optional `harvest_end_date`, `season_label` (perennial: required), `is_final_harvest` (ignored/forced for single-harvest and perennial), `lots:[{quantity, unit, grade, variety_text, storage_location, photo_media_ids}]` (≥1) → 201 with event + lots + resulting cycle status. **Does not change any order status**; buyers with open orders on the cycle are notified |
+| POST | `/crop-cycles/{id}/harvest-events` | F | **Record a harvest event**: `harvest_date`, optional `harvest_end_date`, `season_label` (perennial: required), `is_final_harvest` (ignored/forced for single-harvest and perennial), `lots:[{quantity, unit, grade, variety_text, storage_location, photo_media_ids}]` (≥1; units must be confirmed and of one kind — 422 `incompatible_units` / `unit_not_confirmed`; totals are returned in base and display units) → 201 with event + lots + resulting cycle status. **Does not change any order status**; buyers with open orders on the cycle are notified |
 | GET | `/harvest-events/{id}` | F | Event detail |
 | POST | `/harvest-events/{id}/void` | F | `{reason}` → allowed only while none of its lots is allocated (else 409 `harvest_event_has_allocations`) |
 | GET | `/tasks?status=&due_before=&cycle=` | F | Tasks with derived `is_overdue` |

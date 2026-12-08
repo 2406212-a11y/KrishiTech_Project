@@ -1,6 +1,6 @@
 # KrishiTech — Database Schema
 
-Status: Phase 1 design, **revision 2 (8 Dec 2026)** — awaiting approval. Target: PostgreSQL 16+ on Neon, extensions `pgvector`, `citext`, `pg_trgm`. Lifecycle and status rules are drawn in [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
+Status: Phase 1 design, **revision 2.1 (8 Dec 2026)** — approved; implementation reference for Phase 2 onwards. Target: PostgreSQL 16+ on Neon, extensions `pgvector`, `citext`, `pg_trgm`. Lifecycle and status rules are drawn in [docs/WORKFLOWS.md](docs/WORKFLOWS.md).
 
 ER diagram sources and renders: [`docs/erd/`](docs/erd/) — overview plus six domain diagrams (`.mmd` source, `.svg` render).
 
@@ -16,12 +16,25 @@ ER diagram sources and renders: [`docs/erd/`](docs/erd/) — overview plus six d
 | Dates | Agricultural and market dates (`sowing_date`, `reported_date`) are `date` in IST. |
 | Enumerations | `text` + `CHECK (col IN (...))` — easier to migrate than PostgreSQL enum types. Allowed values listed below. |
 | Money | `numeric(12,2)` INR. Never floating point. |
-| Quantities | `numeric(14,3)` plus a `unit_id`. Expected quantities and actual quantities live in different columns/tables. |
+| Quantities | `numeric(14,3)` plus a `unit_id`. Expected quantities and actual quantities live in different columns/tables. Any total or comparison across rows uses **§1.1 unit compatibility**; quantities are never added across units without explicit normalisation. |
 | Area | As entered (`area`, `area_unit_id`) **and** normalised `area_ha numeric(12,4)` computed by the service. |
 | History | Progress updates, harvest estimates, order status events, counter-offers and price provenance are **append-only**. Corrections create new rows. |
 | Deletion | User-owned records are archived (`archived_at`), not deleted, so history and references survive. |
 | Simulated data | Any table that can hold demo or simulated rows has `is_simulated boolean not null default false`. |
 | Integrity across ownership | Composite foreign keys keep owner chains consistent (a crop cycle's plot must belong to its farm, and the farm to its farmer). |
+
+### 1.1 Unit compatibility and normalisation (harvests, lots, orders)
+
+| Rule | Detail |
+|---|---|
+| Compatible means same kind | Units are compatible only when they share `unit.kind` (`mass` or `count`) **and** both are `confirmed` with a `to_base` factor (mass → kg, count → pieces). |
+| Normalised quantity stored | Every `harvest_event`, `produce_lot` and `lot_allocation` stores the quantity as entered (`quantity`, `unit_id`) **and** `quantity_base numeric(16,3)` = quantity × `unit.to_base`, plus `base_kind`. Totals are computed from `quantity_base` only. |
+| Mixed units in one harvest event | Allowed only within one kind (e.g. one lot in quintal, one in kg). The event's `total_quantity_base` is the sum of its lots' `quantity_base`; `total_quantity` is shown in the event's display unit, converted back from base. Mixing mass and count in one event is refused (`422 incompatible_units`). |
+| Mass ↔ count | **Never converted automatically** (no assumed weight per coconut, mango or jackfruit). A crop cycle whose lots are in count cannot fill a mass order, or the reverse, unless both parties agree a conversion recorded on the order (Phase 4 decision, see A15). |
+| Unconfirmed units | `UNCONFIRMED:*` units and units without `to_base` cannot be used for harvests, lots or orders. |
+| Cycle totals | `crop_cycle.harvested_quantity_base` + `harvested_base_kind` are maintained from non-void events; the first event fixes the kind for the cycle (later events of another kind are refused). |
+| Allocation | `lot_allocation.quantity_base` must be ≤ the lot's available base quantity and the order's remaining base quantity; the lot and the order must share `base_kind`. |
+| Rounding | Base quantities keep 3 decimals; display rounds to the unit's precision. Sums are done in base, never on rounded display values. |
 
 ### Stage values (used by several tables)
 
@@ -29,7 +42,7 @@ ER diagram sources and renders: [`docs/erd/`](docs/erd/) — overview plus six d
 
 For perennial crops the seasonal stages (`vegetative` → `flowering` → `fruiting` → `maturity` → `harvesting`) repeat each season; `land_preparation`, `sowing_transplanting` and `germination` apply only to establishment, and `completed` is used only when the planting is retired.
 
-### Crop lifecycle types (`crop.lifecycle_type`, copied to `crop_cycle.lifecycle_type`)
+### Crop lifecycle types (configurable: crop default → chosen per crop cycle)
 
 | Value | Behaviour | Seed default (admin-editable) |
 |---|---|---|
@@ -37,7 +50,12 @@ For perennial crops the seasonal stages (`vegetative` → `flowering` → `fruit
 | `annual_multi_harvest` | Repeated pickings in one season; the cycle completes only when the farmer records a **final** harvest or closes the cycle | Tomato, Brinjal, Okra, Green Chilli, Dry Chilli |
 | `perennial` | One planting harvested over many seasons (including ratoon crops); a harvest event **never** completes the cycle; the farmer retires the planting explicitly | Coconut, Cashew Nut, Arecanut, Mango, Jackfruit, Banana, Pineapple, Grapes, Pomegranate |
 
-Seed defaults are an initial classification for review by the team's agronomy lead; the admin can change a crop's type before any cycle uses it (afterwards each cycle keeps the type it was created with).
+**Lifecycle classification is data, not code.** The three values above are the only *behaviours* the state machine implements; which crop uses which behaviour is configuration:
+
+- `crop.default_lifecycle_type` — the seeded default above, an initial classification for review by the team's agronomy lead. The admin can change it **at any time**; the change applies to new crop cycles only.
+- `crop.allowed_lifecycle_types text[]` — the behaviours a farmer may pick for that crop (seeded generously: e.g. Banana and Pineapple allow `perennial` for ratoon practice and `annual_single_harvest` for a single crop without ratoon; Paddy allows `annual_single_harvest` and `annual_multi_harvest` for ratoon rice).
+- `crop_cycle.lifecycle_type` — chosen when the cycle is created (pre-filled with the crop's default, editable among the allowed types, with an optional `lifecycle_note`); it is then fixed for that cycle so its history stays coherent. A cycle created with the wrong type can be abandoned and recreated before any harvest event exists.
+- No code path checks a crop **name** to decide behaviour; services read only the cycle's `lifecycle_type`.
 
 ---
 
@@ -189,7 +207,7 @@ Delivery: `id`, `notification_id`, `channel` (`in_app`·`whatsapp`), `status` (`
 | `market_alias` | `market_id`, `source`, `raw_state`, `raw_district`, `raw_market`, `confirmed` | unique `(source, raw_state, raw_district, raw_market)`; preserves original strings |
 | `unit` | `id smallint`, `code` (`KG`, `QUINTAL`, `TONNE`, `NOS`, `ACRE`, `HECTARE`, `GUNTHA`, `UNCONFIRMED:<raw>`…), `kind` (`mass`·`count`·`area`·`unconfirmed`), `to_base numeric` (kg or hectare), `confirmed bool` | A raw unit with no confirmed meaning gets its own `UNCONFIRMED:<raw>` unit so it is never merged with a real one |
 | `unit_alias` | `raw_text`, `source`, `unit_id`, `confirmed`, `confirmed_by`, `note` | unique `(source, raw_text)`; e.g. `Quintal`→`QUINTAL` confirmed, `Qui`→`UNCONFIRMED:Qui` until documented |
-| `crop` | `id`, `name`, `local_names jsonb` (kok/mr/hi), `scientific_name`, `category` (`cereal`·`vegetable`·`fruit`·`plantation`·`spice`·`tuber`·`pulse`·`oilseed`), `lifecycle_type` not null (`annual_single_harvest`·`annual_multi_harvest`·`perennial`), `default_unit_id`, `is_active`, `created_by` | unique `name`; 20 seeded crops (below); admin-editable |
+| `crop` | `id`, `name`, `local_names jsonb` (kok/mr/hi), `scientific_name`, `category` (`cereal`·`vegetable`·`fruit`·`plantation`·`spice`·`tuber`·`pulse`·`oilseed`), `default_lifecycle_type` not null and `allowed_lifecycle_types text[]` not null (values `annual_single_harvest`·`annual_multi_harvest`·`perennial`; CHECK default ∈ allowed), `default_unit_id`, `is_active`, `created_by` | unique `name`; 20 seeded crops (below); admin-editable |
 | `crop_variety` | `crop_id`, `name`, `duration_min_days`, `duration_max_days`, `duration_source`, `notes` | unique `(crop_id, name)`; durations only with a source |
 | `crop_calendar` | `crop_id`, `variety_id?`, `state_id?`, `season` (`kharif`·`rabi`·`summer`·`perennial`·`any`), `anchor` (`days_after_sowing`·`annual_season`), `season_start_month`, `season_start_day` (annual-season calendars only), `name`, `source_title`, `source_url`, `version`, `is_active` | Calendars are configurable and cited; none invented. Annual crops use `days_after_sowing`; perennials use `annual_season` (offsets restart each season) |
 | `crop_calendar_stage` | `calendar_id`, `stage`, `start_day`, `end_day` | days after sowing/transplanting, or after the season start for `annual_season` calendars |
@@ -232,7 +250,8 @@ Delivery: `id`, `notification_id`, `channel` (`in_app`·`whatsapp`), `status` (`
 | crop_id | int → crop | |
 | variety_id | int → crop_variety null | |
 | variety_text | text null | Farmer's own variety name when not in catalogue |
-| lifecycle_type | text not null | Copied from `crop.lifecycle_type` at creation; never changes afterwards |
+| lifecycle_type | text not null | Chosen at creation from the crop's `allowed_lifecycle_types` (default: `crop.default_lifecycle_type`); fixed afterwards |
+| lifecycle_note | text null | Why a non-default type was chosen (e.g. "single crop, no ratoon") |
 | season | text | `kharif` · `rabi` · `summer` · `perennial` · `other` |
 | sowing_date | date not null | Sowing, transplanting or planting date |
 | sowing_date_precision | text not null default `day` | `day` · `month` · `year` — old orchards often have only an approximate planting year |
@@ -248,7 +267,7 @@ Delivery: `id`, `notification_id`, `channel` (`in_app`·`whatsapp`), `status` (`
 | estimated_stage | text null | **System estimate** from calendar + days since sowing |
 | estimated_stage_basis | jsonb | calendar id/version, day count |
 | expected_production_qty, expected_production_unit_id | | **Expected only — never stock** (perennials: per season, in `harvest_estimate`) |
-| harvested_quantity_total | numeric(14,3) default 0 | Sum of non-voided harvest events (maintained by the service), shown beside the expectation |
+| harvested_quantity_base, harvested_base_kind | numeric(16,3) default 0, text null | Sum of non-voided harvest events' `total_quantity_base` (§1.1); shown beside the expectation in the cycle's display unit |
 | status | text | `planned` · `active` · `in_harvest` · `in_production` · `completed` · `abandoned` · `retired` — allowed values depend on `lifecycle_type` (below) |
 | completed_at, retired_at | timestamptz null | |
 | notes, created_at, updated_at, archived_at | | |
@@ -284,7 +303,9 @@ Indexes: `(farmer_id, status)`, `(plot_id, sowing_date desc)`, `(crop_id, status
 | season_label | text null | Required for perennials (e.g. `2026-27`) |
 | harvest_date | date not null | Start date of the occasion |
 | harvest_end_date | date null | For pickings spread over several days; CHECK `>= harvest_date` |
-| total_quantity, unit_id | numeric(14,3), smallint | Sum of the lots created by this event; CHECK `> 0` |
+| unit_id | smallint | Display unit for the event (confirmed, with `to_base`) |
+| total_quantity_base, base_kind | numeric(16,3), text | Sum of its lots' `quantity_base` (§1.1); all lots must share `base_kind`; CHECK `> 0` |
+| total_quantity | numeric(14,3) | `total_quantity_base / unit.to_base`, for display |
 | is_final_harvest | boolean not null | Default `true` for `annual_single_harvest`, `false` otherwise; must be `false` for `perennial` (CHECK via service) |
 | notes, source_channel (`web`·`whatsapp`·`assistant`), recorded_by | | |
 | voided_at, void_reason | null | An event may be voided only while none of its lots has an allocation; voiding discards its lots |
@@ -339,9 +360,9 @@ Events: `id bigint`, `order_id`, `from_status`, `to_status`, `actor_user_id`, `t
 `id`, `order_id`, `proposed_by` (`buyer`·`farmer`), `change_type` (`reduce_quantity`·`extend_delivery_window`·`cancel_remaining`), `new_quantity` null, `new_delivery_to` null, `reason`, `status` (`pending`·`accepted`·`rejected`·`withdrawn`), `responded_by`, `created_at`, `responded_at`. One pending request per order. Used to settle a shortfall after the final harvest; accepting it changes `agreed_quantity`/`agreed_total` (audited) and may move the order to `allocated`.
 
 ### `produce_lot` / `lot_allocation`
-Lot: `id`, `lot_code` unique, `harvest_event_id` **not null**, `crop_cycle_id` (FK `(crop_cycle_id, harvest_event_id) → harvest_event(crop_cycle_id, id)`), `farmer_id`, `crop_id`, `variety_text`, `season_label` null, `harvest_date` (copied from the event), `actual_quantity`, `unit_id`, `grade`, `quality_notes`, `reserved_quantity default 0`, `dispatched_quantity default 0`, `available_quantity` **generated** `= actual − reserved − dispatched`, `status` (`available`·`partially_reserved`·`fully_reserved`·`depleted`·`discarded`), timestamps. CHECK `reserved_quantity + dispatched_quantity <= actual_quantity`. "Remaining" in the UI = `actual − dispatched`.
+Lot: `id`, `lot_code` unique, `harvest_event_id` **not null**, `crop_cycle_id` (FK `(crop_cycle_id, harvest_event_id) → harvest_event(crop_cycle_id, id)`), `farmer_id`, `crop_id`, `variety_text`, `season_label` null, `harvest_date` (copied from the event), `actual_quantity`, `unit_id`, `quantity_base`, `base_kind` (§1.1), `grade`, `quality_notes`, `reserved_quantity default 0`, `dispatched_quantity default 0`, `available_quantity` **generated** `= actual − reserved − dispatched`, `status` (`available`·`partially_reserved`·`fully_reserved`·`depleted`·`discarded`), timestamps. CHECK `reserved_quantity + dispatched_quantity <= actual_quantity`. "Remaining" in the UI = `actual − dispatched`.
 `produce_lot_photo`: `(lot_id, media_asset_id)` PK.
-Allocation: `id`, `lot_id`, `order_id`, `quantity` (CHECK `> 0`), `status` (`reserved`·`dispatched`·`released`), timestamps. Rules: the lot and the order must have the same farmer and crop; the lot's grade must meet the order's `grade_requirement` when one is set; a lot from a different crop cycle than the order's is allowed only if the buyer accepts it (recorded in the allocation's audit entry). Reservations lock the lot row **and** the order row (`SELECT … FOR UPDATE`, lot first, then order) in one transaction.
+Allocation: `id`, `lot_id`, `order_id`, `quantity` (CHECK `> 0`), `unit_id`, `quantity_base`, `status` (`reserved`·`dispatched`·`released`), timestamps. Rules: the lot and the order must have the same farmer, crop and `base_kind`; the lot's grade must meet the order's `grade_requirement` when one is set; a lot from a different crop cycle than the order's is allowed only if the buyer accepts it (recorded in the allocation's audit entry). Reservations lock the lot row **and** the order row (`SELECT … FOR UPDATE`, lot first, then order) in one transaction.
 **A ProduceLot exists only through a HarvestEvent; expected quantities never appear here.**
 
 ---
@@ -447,11 +468,11 @@ Forecast: `id bigint`, `model_id`, `issued_on`, `target_date`, `horizon_days`, `
 | Operation | Transaction boundary |
 |---|---|
 | Accept offer / counter-offer | Lock offer row → validate pending proposal → set statuses → create order + status event → notifications (outbox) → audit — one transaction |
-| Record harvest event | Lock crop cycle → validate status and lifecycle rules → insert `harvest_event` (next `sequence_no`) → insert its `produce_lot` rows → update `harvested_quantity_total` → apply lifecycle transition (single-harvest: `completed`; multi-harvest: `in_harvest`, or `completed` if final; perennial: `in_production`, never completed) → notify buyers with open, not fully allocated orders on this cycle → audit. **No order status changes here.** |
+| Record harvest event | Lock crop cycle → validate status and lifecycle rules → insert `harvest_event` (next `sequence_no`) → validate units (§1.1: confirmed, one kind, matches the cycle's kind) → insert its `produce_lot` rows with `quantity_base` → set event `total_quantity_base` → update `harvested_quantity_base` → apply lifecycle transition (single-harvest: `completed`; multi-harvest: `in_harvest`, or `completed` if final; perennial: `in_production`, never completed) → notify buyers with open, not fully allocated orders on this cycle → audit. **No order status changes here.** |
 | Allocate lot to order | Lock lot, then order (`FOR UPDATE`) → check same farmer and crop, grade, lot available ≥ quantity, order `allocated_quantity + quantity ≤ agreed_quantity` → insert allocation → update lot reserved quantity and order `allocated_quantity` → set order status from its own totals (`partially_allocated` or `allocated`) → order status event (`trigger=allocation_changed`) → notifications → audit |
 | Release allocation | Same locks → mark `released` → reduce reserved and allocated quantities → recompute that order's status (may return to `confirmed` or `partially_allocated`) |
 | Accept order change request | Lock order → apply new quantity/window → recompute status from allocations → event (`trigger=change_request`) → audit |
-| Void harvest event | Lock event → refuse if any of its lots has an allocation → mark voided, discard lots, reduce `harvested_quantity_total`; a voided final event re-opens the cycle to its previous status |
+| Void harvest event | Lock event → refuse if any of its lots has an allocation → mark voided, discard lots, reduce `harvested_quantity_base`; a voided final event re-opens the cycle to its previous status |
 | Import chunk | One transaction per 5,000 rows: insert observations, provenance, conflicts, flagged rows and quarantine records together; job counters updated per chunk; resumable |
 | Release from quarantine | Lock record → create or merge `price_observation` (flag 16) + provenance → mark `released` → audit |
 | WhatsApp event | Insert event (unique key) commits before processing; processing is its own transaction |

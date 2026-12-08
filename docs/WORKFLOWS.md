@@ -1,6 +1,6 @@
 # KrishiTech — Workflows, State Machines and Transaction Rules
 
-Status: Phase 1, revision 2 (8 Dec 2026) — awaiting approval. This document is the single reference for lifecycle and status rules. [DATABASE_SCHEMA.md](../DATABASE_SCHEMA.md) holds the columns and constraints, [API_SPECIFICATION.md](../API_SPECIFICATION.md) the endpoints; where wording differs, this document's rules apply and the others must be corrected.
+Status: Phase 1, revision 2.1 (8 Dec 2026) — approved; implementation reference. This document is the single reference for lifecycle and status rules. [DATABASE_SCHEMA.md](../DATABASE_SCHEMA.md) holds the columns and constraints, [API_SPECIFICATION.md](../API_SPECIFICATION.md) the endpoints; where wording differs, this document's rules apply and the others must be corrected.
 
 Contents: 1 Crop cycle lifecycle · 2 Harvest events and produce lots · 3 Procurement order status rules · 4 End-to-end procurement · 5 Forgotten password and reset · 6 Market-data import review · 7 Invariants tested in CI
 
@@ -8,9 +8,9 @@ Contents: 1 Crop cycle lifecycle · 2 Harvest events and produce lots · 3 Procu
 
 ## 1. Crop cycle lifecycle
 
-Every crop has a `lifecycle_type`, copied to each crop cycle when it is created and never changed afterwards.
+There are three lifecycle **behaviours**. Which behaviour a crop uses is configuration: each crop has an admin-editable default and a list of allowed behaviours; the farmer picks one (pre-filled with the default) when creating a crop cycle, and it is then fixed for that cycle. Banana, for example, defaults to perennial (ratoon practice) but a farmer growing a single crop without ratoon can choose single harvest. Services never decide behaviour from a crop's name.
 
-| Lifecycle type | Meaning | Seed crops (admin-editable) |
+| Lifecycle type | Meaning | Seed default for (admin-editable; other types may be allowed per crop) |
 |---|---|---|
 | `annual_single_harvest` | One harvest ends the crop | Paddy, Onion, Potato, Cabbage, Cauliflower, Sweet Potato |
 | `annual_multi_harvest` | Repeated pickings within one season | Tomato, Brinjal, Okra, Green Chilli, Dry Chilli |
@@ -83,7 +83,7 @@ flowchart LR
 | Rule | Detail |
 |---|---|
 | Stock exists only as lots | Expected quantities (estimates, availability) are never stock. A lot exists only because a farmer recorded a harvest event. |
-| One event, several lots | A picking can be split into lots, typically one per grade. `harvest_event.total_quantity` = sum of its lots. |
+| One event, several lots | A picking can be split into lots, typically one per grade. Totals are summed only in base units: each lot stores `quantity_base` (kg or pieces), and `harvest_event.total_quantity_base` = sum of its lots. Lots in one event may use different units of the **same kind** (quintal + kg); mass and count cannot be mixed (422 `incompatible_units`). Mass ↔ count is never converted automatically. Full rules: [DATABASE_SCHEMA §1.1](../DATABASE_SCHEMA.md#11-unit-compatibility-and-normalisation-harvests-lots-orders). |
 | Sequence | `sequence_no` increases per cycle; dates may repeat (two pickings in one day) but sequence cannot. |
 | Corrections | Lots can be regraded or have notes edited; quantity changes on an allocated lot are refused (release first). An event can be voided only while none of its lots is allocated; voided events and their lots stay in the database, marked void. |
 | Notification, not status | Recording an event notifies buyers whose open orders on that cycle are not fully allocated ("New harvest recorded: 4 q Grade A available"). **It never changes any order's status.** |
@@ -129,8 +129,8 @@ stateDiagram-v2
 | `disputed` | Either party after dispatch | Party | — |
 
 **Allocation rules** (one transaction; lot row locked first, then the order row):
-1. Lot and order belong to the same farmer and the same crop; the lot's grade meets the order's grade requirement when one is set.
-2. `quantity ≤ lot.available_quantity` and `order.allocated_quantity + quantity ≤ order.agreed_quantity` (both enforced; over-allocation is refused with 409).
+1. Lot and order belong to the same farmer and the same crop, and their units are of the same kind (mass or count); the lot's grade meets the order's grade requirement when one is set.
+2. Compared in base units: `quantity_base ≤ lot available base` and `order allocated base + quantity_base ≤ order agreed base` (both enforced; over-allocation is refused with 409).
 3. A lot from a different cycle of the same crop (for example last season's stored coconuts) is allowed only if the buyer accepts it; the acceptance is recorded in the audit entry.
 4. Allowed only while the order is `confirmed`, `partially_allocated` or `allocated` (to swap lots). Releasing after dispatch is refused.
 5. The new status is computed from the order's totals after the change, and an `order_status_event` with `trigger = allocation_changed` is written.
@@ -239,6 +239,8 @@ Import-rule life cycle: `proposed` (admin writes condition, action and evidence)
 | I3 | A multi-harvest cycle reaches `completed` only through a final event or "close cycle" |
 | I4 | For every order: `allocated_quantity` = sum of its reserved + dispatched allocations ≤ `agreed_quantity`, and status matches the table in §3 |
 | I5 | For every lot: `reserved + dispatched ≤ actual`; every lot has a non-void harvest event, or is itself void |
+| I11 | Every harvest event's `total_quantity_base` equals the sum of its lots' `quantity_base`, and all its lots share one `base_kind`; no total is ever computed from mixed kinds |
+| I12 | No service branches on a crop name; changing a crop's default lifecycle type affects only cycles created afterwards |
 | I6 | Concurrent allocations of the same lot never over-allocate (parallel test) |
 | I7 | No price row is deleted by an import; every input row is accounted for: imported + provenance-only + duplicates-in-file + quarantined + rejected-by-rule = rows read |
 | I8 | Without an approved rule, `rows_rejected_by_rule = 0` |
