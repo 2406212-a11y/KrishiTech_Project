@@ -15,12 +15,20 @@
       "name": "Design system"
     },
     {
+      "id": "access",
+      "name": "Sign-in & onboarding"
+    },
+    {
       "id": "farmer",
       "name": "Farmer"
     },
     {
       "id": "buyer",
       "name": "Buyer"
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp"
     },
     {
       "id": "admin",
@@ -93,19 +101,106 @@
       "x": 1520,
       "y": 0,
       "w": 1440,
-      "h": 920,
+      "h": 990,
       "title": "Admin — Market data import job",
       "page": "admin",
       "expand": "fill"
+    },
+    "AuthLogin.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1160,
+      "title": "Sign in, role choice and forgot password",
+      "page": "access",
+      "expand": "fill"
+    },
+    "BuyerRegistration.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1140,
+      "title": "Buyer — Registration and verification",
+      "page": "access",
+      "expand": "fill"
+    },
+    "FarmerOnboardingMobile.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1330,
+      "h": 1000,
+      "title": "Farmer — Onboarding (mobile, 3 steps)",
+      "page": "access"
+    },
+    "FarmerDashboardDesktop.dc.html": {
+      "x": 3510,
+      "y": 0,
+      "w": 1440,
+      "h": 1100,
+      "title": "Farmer — Dashboard (desktop)",
+      "page": "farmer",
+      "expand": "fill"
+    },
+    "FarmerRecordHarvestMobile.dc.html": {
+      "x": 5030,
+      "y": 0,
+      "w": 390,
+      "h": 1060,
+      "title": "Farmer — Record harvest (mobile)",
+      "page": "farmer"
+    },
+    "BuyerDashboard.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "Buyer — Dashboard",
+      "page": "buyer",
+      "expand": "fill"
+    },
+    "BuyerCreateRequirement.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1430,
+      "title": "Buyer — Create procurement requirement",
+      "page": "buyer",
+      "expand": "fill"
+    },
+    "WhatsAppLinking.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 940,
+      "title": "Farmer — Link WhatsApp (web profile)",
+      "page": "whatsapp",
+      "expand": "fill"
+    },
+    "WhatsAppConversation.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1330,
+      "h": 1110,
+      "title": "WhatsApp — Representative conversation (mock)",
+      "page": "whatsapp"
     }
   },
   "order": [
     "Main.dc.html",
+    "AuthLogin.dc.html",
+    "BuyerRegistration.dc.html",
+    "FarmerOnboardingMobile.dc.html",
     "FarmerHomeMobile.dc.html",
     "FarmerCropCycle.dc.html",
     "FarmerPrices.dc.html",
+    "FarmerDashboardDesktop.dc.html",
+    "FarmerRecordHarvestMobile.dc.html",
     "BuyerMatches.dc.html",
     "BuyerOffer.dc.html",
+    "BuyerDashboard.dc.html",
+    "BuyerCreateRequirement.dc.html",
+    "WhatsAppLinking.dc.html",
+    "WhatsAppConversation.dc.html",
     "AdminDashboard.dc.html",
     "AdminImport.dc.html"
   ],
@@ -123,7 +218,7 @@
       "y": -300,
       "text": "Farmer screens",
       "kind": "title1",
-      "maxW": 3430,
+      "maxW": 5420,
       "page": "farmer"
     },
     "t-buyer": {
@@ -131,7 +226,7 @@
       "y": -300,
       "text": "Buyer screens",
       "kind": "title1",
-      "maxW": 2960,
+      "maxW": 6000,
       "page": "buyer"
     },
     "t-admin": {
@@ -141,6 +236,22 @@
       "kind": "title1",
       "maxW": 2960,
       "page": "admin"
+    },
+    "t-access": {
+      "x": 0,
+      "y": -300,
+      "text": "Sign-in and onboarding",
+      "kind": "title1",
+      "maxW": 4370,
+      "page": "access"
+    },
+    "t-whatsapp": {
+      "x": 0,
+      "y": -300,
+      "text": "WhatsApp",
+      "kind": "title1",
+      "maxW": 2850,
+      "page": "whatsapp"
     }
   },
   "designSystems": []

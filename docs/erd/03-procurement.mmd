@@ -80,10 +80,31 @@ erDiagram
     text order_number UK
     uuid offer_id FK, UK
     uuid crop_cycle_id FK
+    int crop_id FK
+    text season_label
     numeric agreed_quantity
     numeric agreed_price_per_unit
-    numeric fulfilled_quantity
-    text status
+    numeric allocated_quantity
+    numeric dispatched_quantity
+    numeric received_quantity
+    numeric shortfall_quantity
+    text status "confirmed | partially_allocated | allocated | ready_for_pickup | in_transit | delivered | completed | cancelled | disputed"
+  }
+  ORDER_CHANGE_REQUEST {
+    uuid id PK
+    uuid order_id FK
+    text proposed_by
+    text change_type "reduce_quantity | extend_delivery_window | cancel_remaining"
+    numeric new_quantity
+    date new_delivery_to
+    text status "pending | accepted | rejected | withdrawn"
+  }
+  HARVEST_EVENT {
+    uuid id PK
+    uuid crop_cycle_id FK
+    smallint sequence_no
+    date harvest_date
+    bool is_final_harvest
   }
   ORDER_STATUS_EVENT {
     bigint id PK
@@ -91,10 +112,12 @@ erDiagram
     text from_status
     text to_status
     uuid actor_user_id FK
+    text trigger "offer_accepted | allocation_changed | party_action | change_request | system"
   }
   PRODUCE_LOT {
     uuid id PK
     text lot_code UK
+    uuid harvest_event_id FK "not null"
     uuid crop_cycle_id FK
     date harvest_date
     numeric actual_quantity
@@ -120,5 +143,7 @@ erDiagram
   OFFER ||--o{ COUNTER_OFFER : "negotiation rounds"
   OFFER ||--o| PROCUREMENT_ORDER : "accepted becomes"
   PROCUREMENT_ORDER ||--o{ ORDER_STATUS_EVENT : history
+  HARVEST_EVENT ||--|{ PRODUCE_LOT : "creates one or more"
   PRODUCE_LOT ||--o{ LOT_ALLOCATION : reserves
+  PROCUREMENT_ORDER ||--o{ ORDER_CHANGE_REQUEST : "amended by"
   PROCUREMENT_ORDER ||--o{ LOT_ALLOCATION : "fulfilled by"

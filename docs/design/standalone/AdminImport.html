@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Market data import job — KrishiTech Phase 1 design (static export)</title>
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/inter-latin-700-normal.woff2) format("woff2")}
+</style>
+<style>
+body{margin:0;background:#FAF8F3}
+a{color:#1B5E43}a:hover{color:#14503A}
+th{font-weight:600;text-align:left}
+</style>
+</head>
+<body>
+<!-- Static export of design artboard AdminImport.dc.html (1440×990); sample data for design review only. -->
+<div style="min-height: 990px; background: #FAF8F3; font-family: Inter, system-ui, sans-serif; color: #1E2420; display: flex; flex-wrap: wrap">
+
+  <nav aria-label="Admin navigation" style="flex: 1 1 240px; max-width: 260px; background: #0B2A20; color: #FFFFFF; padding: 24px 16px; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; font-size: 14px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 8px 16px"><div style="width: 32px; height: 32px; border-radius: 10px; background: #1B5E43"></div><span style="font-weight: 700; font-size: 17px">KrishiTech <span style="font-weight: 500; color: #D9A21B; font-size: 13px">Admin</span></span></div>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Dashboard</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Users</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Buyer verification</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Crops &amp; varieties</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; background: #1B5E43; color: #FFFFFF; text-decoration: none; font-weight: 600">Imports &amp; sync</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Markets, units, aliases</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Price conflicts</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Procurement</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Sensors</a>
+    <a href="#" style="padding: 9px 12px; border-radius: 10px; color: #CFE3D6; text-decoration: none">Audit log</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 32px 40px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px">
+      <nav aria-label="Breadcrumb" style="font-size: 14px; color: #56605A"><a href="#" style="text-decoration: none">Imports &amp; sync</a> / Job #13</nav>
+      <span style="padding: 4px 10px; border-radius: 999px; background: #F1ECF8; color: #6B4FA0; font-size: 12px; font-weight: 600">Sample data for design review</span>
+    </div>
+
+    <header style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600; overflow-wrap: anywhere">cleaned_mandi_data.parquet</h1><span style="font-size: 14px; color: #56605A">Format: KrishLal cleaned Parquet + rejected_records.csv · uploaded by Niraj · 73.3 MB · originals kept unchanged in storage</span></div>
+      <div style="display: flex; gap: 10px"><button type="button" style="height: 46px; padding: 0 18px; border: 1px solid #C9CFC6; border-radius: 12px; background: #FFFFFF; font: 600 15px Inter, sans-serif; color: #1E2420">Cancel import</button><button type="button" style="height: 46px; padding: 0 22px; border: 0; border-radius: 12px; background: #1B5E43; font: 600 15px Inter, sans-serif; color: #FFFFFF">Confirm and import</button></div>
+    </header>
+
+    <ol aria-label="Import progress" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 3px; background: #3E8E3A"></span><span style="font-size: 13px; font-weight: 600; color: #14503A">Uploaded</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 3px; background: #3E8E3A"></span><span style="font-size: 13px; font-weight: 600; color: #14503A">Profiled</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 3px; background: #D9A21B"></span><span style="font-size: 13px; font-weight: 700; color: #7A5A0E">Review · now</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 3px; background: #E3E6DF"></span><span style="font-size: 13px; color: #56605A">Importing</span></li>
+      <li style="display: flex; flex-direction: column; gap: 6px"><span style="height: 6px; border-radius: 3px; background: #E3E6DF"></span><span style="font-size: 13px; color: #56605A">Done</span></li>
+    </ol>
+
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Rows in file</span><span style="font-size: 26px; font-weight: 700">2,774,532</span><span style="font-size: 13px; color: #56605A">all states</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">In scope</span><span style="font-size: 26px; font-weight: 700">122,104</span><span style="font-size: 13px; color: #56605A">Goa, Maharashtra, Karnataka</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Reported dates</span><span style="font-size: 18px; font-weight: 700">1 Dec 2022 – 1 Dec 2026</span><span style="font-size: 13px; color: #B54708">Gap: 23 Apr – 31 Oct 2026</span></div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #56605A; font-weight: 600">Database storage</span><span style="font-size: 26px; font-weight: 700">+20 MB</span><span style="font-size: 13px; color: #56605A">est. · 312 MB of 1 GB after import</span></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; overflow-x: auto">
+        <h2 style="margin: 0; font-size: 18px; font-weight: 600">Units found</h2>
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+          <thead><tr style="color: #56605A; font-size: 13px"><th style="padding: 8px 0">Raw unit</th><th style="padding: 8px 0; text-align: right">Rows</th><th style="padding: 8px 12px">Maps to</th><th style="padding: 8px 0">Status</th></tr></thead>
+          <tbody>
+            <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 10px 0; font-weight: 600">Qui</td><td style="padding: 10px 0; text-align: right">108,890</td><td style="padding: 10px 12px">UNCONFIRMED:Qui</td><td style="padding: 10px 0"><span style="padding: 2px 8px; border-radius: 999px; background: #EAF2FB; color: #1D5FA8; font-size: 12px; font-weight: 600">Needs decision</span></td></tr>
+            <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 10px 0; font-weight: 600">Quintal</td><td style="padding: 10px 0; text-align: right">12,431</td><td style="padding: 10px 12px">QUINTAL (100 kg)</td><td style="padding: 10px 0"><span style="padding: 2px 8px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 12px; font-weight: 600">Confirmed</span></td></tr>
+            <tr style="border-top: 1px solid #EEF0EB"><td style="padding: 10px 0; font-weight: 600">Nos</td><td style="padding: 10px 0; text-align: right">783</td><td style="padding: 10px 12px">NOS (count)</td><td style="padding: 10px 0"><span style="padding: 2px 8px; border-radius: 999px; background: #E6F2E0; color: #14503A; font-size: 12px; font-weight: 600">Confirmed</span></td></tr>
+          </tbody>
+        </table>
+        <span style="font-size: 13px; line-height: 19px; color: #56605A">"Qui" rows import with their own unit and are never compared with quintal prices until an admin confirms the meaning with a source.</span>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between"><h2 style="margin: 0; font-size: 18px; font-weight: 600">Markets to match</h2><span style="font-size: 13px; color: #56605A">7 unmatched</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #EEF0EB"><div style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">"APMC KOLHAPUR"</span><span style="font-size: 13px; color: #56605A">Suggested: Kolhapur APMC, Kolhapur</span></div><button type="button" style="height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: #E6F2E0; color: #14503A; font: 600 13px Inter, sans-serif">Confirm</button></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #EEF0EB"><div style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">"BELGAUM APMC"</span><span style="font-size: 13px; color: #56605A">Suggested: Belagavi APMC, Belagavi</span></div><button type="button" style="height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: #E6F2E0; color: #14503A; font: 600 13px Inter, sans-serif">Confirm</button></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0"><div style="display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">"MAPUSA APMC"</span><span style="font-size: 13px; color: #56605A">No suggestion · create market</span></div><button type="button" style="height: 38px; padding: 0 14px; border: 1px solid #C9CFC6; border-radius: 10px; background: #FFFFFF; color: #1E2420; font: 600 13px Inter, sans-serif">Create</button></div>
+      </section>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E6DF; border-radius: 16px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-size: 18px; font-weight: 600">Expected result</h2>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #14503A">117,620</span><span style="font-size: 13px; color: #56605A">new price observations</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700">3,812</span><span style="font-size: 13px; color: #56605A">already known from an earlier import · source added, not counted twice</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #B54708">31</span><span style="font-size: 13px; color: #56605A">conflicts · existing values kept, sent to review</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #B54708">1,148</span><span style="font-size: 13px; color: #56605A">imported with a warning flag · never deleted</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #6B4FA0">641</span><span style="font-size: 13px; color: #56605A">quarantined for review · raw rows kept (all prices zero 588 · bad date 53)</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 22px; font-weight: 700; color: #1E2420">0</span><span style="font-size: 13px; color: #56605A">rejected by rule · no import rule approved</span></div>
+      </div>
+      <span style="font-size: 13px; color: #56605A">Duplicate file check passed: no earlier job has this SHA-256. Rows flagged as bag-size/unit conflicts import with a quality flag and stay hidden from charts. Nothing is rejected automatically without an approved, documented rule; quarantined rows wait on the Quarantine page.</span>
+    </section>
+  </main>
+</div>
+</body>
+</html>

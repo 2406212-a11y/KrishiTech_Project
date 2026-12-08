@@ -1,6 +1,6 @@
 # KrishiTech — API Specification
 
-Status: Phase 1 contract — awaiting approval. The FastAPI implementation will publish the exact OpenAPI document at `/api/v1/openapi.json`; this file is the agreed contract it must match.
+Status: Phase 1 contract, **revision 2 (8 Dec 2026)** — awaiting approval. The FastAPI implementation will publish the exact OpenAPI document at `/api/v1/openapi.json`; this file is the agreed contract it must match.
 
 ---
 
@@ -8,7 +8,7 @@ Status: Phase 1 contract — awaiting approval. The FastAPI implementation will 
 
 | Topic | Rule |
 |---|---|
-| Base path | `/api/v1` (browser reaches it through the Next.js `/api/*` proxy) |
+| Base path | `/api/v1` (browser reaches it through the Next.js `/api/*` proxy). **Every path in the tables below is relative to `/api/v1`** — `/health` means `/api/v1/health`. There are no un-prefixed routes: health, webhooks, device ingest and job endpoints all live under `/api/v1` (full paths listed in §16) |
 | Format | JSON, UTF-8. Dates `YYYY-MM-DD` (IST); timestamps ISO 8601 with offset |
 | Auth | Session cookie `kt_session`; non-GET requests also send `X-CSRF-Token` |
 | Roles | `F` farmer · `B` buyer (verified) · `Bu` buyer (any status) · `A` admin · `P` public · `S` system (job secret / device token / Meta signature) |
@@ -17,7 +17,8 @@ Status: Phase 1 contract — awaiting approval. The FastAPI implementation will 
 | Sorting / filtering | `?sort=-created_at`; whitelisted filter fields per endpoint |
 | Money and quantities | Objects: `{ "amount": "2450.00", "currency": "INR" }`, `{ "value": "12.500", "unit": "QUINTAL" }` — decimals as strings |
 | Data honesty fields | Any externally sourced or simulated data includes `source`, `as_of` / `reported_date`, `retrieved_at`, `is_simulated`, `is_stale` |
-| Idempotency | `Idempotency-Key` header accepted on create-offer, counter-offer, accept, harvest-confirm (24 h) |
+| Idempotency | `Idempotency-Key` header accepted on create-offer, counter-offer, accept, record-harvest-event, allocate (24 h) |
+| IDs | UUIDv4 strings for user-facing records; integers for reference data and high-volume rows |
 | Errors | `{ "error": { "code": "offer_not_pending", "message": "This offer was already answered.", "details": {...}, "request_id": "…" } }` |
 | Status codes | 200, 201, 204; 400 validation, 401 unauthenticated, 403 forbidden (role/ownership), 404 not found (also used for other users' records), 409 state conflict, 413 too large, 422 schema, 429 rate limit, 503 provider unavailable |
 | Versioning | Breaking changes → `/api/v2`; additive changes allowed in v1 |
@@ -33,13 +34,26 @@ Status: Phase 1 contract — awaiting approval. The FastAPI implementation will 
 | POST | `/auth/login` | P | Email or phone + password → sets session + CSRF cookies |
 | POST | `/auth/logout` | any | Revoke current session |
 | GET | `/auth/me` | any | User, role, profile summary, verification status, WhatsApp link status |
-| POST | `/auth/password` | any | Change password (revokes other sessions) |
+| POST | `/auth/password` | any | Change password while signed in (current password required; revokes other sessions) |
+| POST | `/auth/password/forgot` | P | `{identifier}` (email or phone) → **always** 202 `{"status":"if_account_exists_instructions_sent"}`; never reveals whether an account exists |
+| POST | `/auth/password/reset/verify` | P | `{token}` or `{phone, code}` → 200 `{valid:true, expires_at}` or 400 `reset_token_invalid` (counts an attempt) |
+| POST | `/auth/password/reset` | P | `{token or phone+code, new_password}` → sets password, marks token used, revokes **all** sessions, audit entry, confirmation notification → 204 |
 | GET | `/auth/sessions` · DELETE `/auth/sessions/{id}` | any | List / revoke own sessions |
 | POST | `/auth/invites/{token}/accept` | P | Accept admin invite (sets name + password) |
 | GET/PATCH | `/me/profile` | F, Bu | Farmer profile or buyer business profile |
 | PATCH | `/me/preferences` | any | Language, notification channels |
 
 Public registration never accepts a `role` field.
+
+### Forgotten password (full flow in [docs/WORKFLOWS.md](docs/WORKFLOWS.md#5-forgotten-password-and-reset))
+| Step | Behaviour |
+|---|---|
+| Channel choice | Identifier is an email with a verified address → **email link** (30 min). Phone with a linked, opted-in WhatsApp number → **6-digit WhatsApp code** (10 min). Neither → no message; the generic 202 still returns and the page tells the user to contact an admin |
+| Admin route | `POST /admin/users/{id}/password-reset-link` → one-time link valid 24 h, shown once to the admin to pass on in person/phone; audited |
+| Token storage | Only a SHA-256 hash in `password_reset_token`; a new request revokes older unused tokens |
+| Limits | 3 requests per identifier per hour, 10 per IP per hour, 5 wrong codes then the token is locked |
+| After reset | Password policy re-checked (minimum 8 characters, breached-password list check — same rule as registration), all sessions revoked, user signs in again |
+| Dependencies | Email needs an SMTP provider (`SMTP_*` settings — provider chosen and tested in Phase 2/8; until then `EMAIL_MODE=console` logs links in development only). WhatsApp codes need an approved **authentication** template (Phase 8). Until a channel is configured, the admin route is the working fallback |
 
 ## 3. Buyer verification
 
@@ -89,15 +103,18 @@ Public registration never accepts a `role` field.
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | GET | `/crop-cycles?status=&crop=&farm=` | F | My cycles |
-| POST | `/crop-cycles` | F | Create (plot, crop, variety, sowing date, area, method, expected duration/production) → generates calendar tasks + first harvest estimate |
-| GET | `/crop-cycles/{id}` | F | Detail: timeline, reported vs estimated stage, current estimate, tasks, updates, availability, lots, orders |
+| POST | `/crop-cycles` | F | Create (plot, crop, variety, sowing/planting date + precision, area, plant count, method, expected duration/production) → `lifecycle_type` copied from the crop; generates calendar tasks + first harvest estimate (perennials: for `current_season_label`) |
+| GET | `/crop-cycles/{id}` | F | Detail: lifecycle type, timeline, reported vs estimated stage, current estimate, tasks, updates, harvest events with their lots, availability, orders |
 | PATCH | `/crop-cycles/{id}` | F | Edit allowed fields (history-relevant fields audited) |
-| POST | `/crop-cycles/{id}/status` | F | `active` · `harvesting` · `abandoned` (harvest uses `/harvest`) |
+| POST | `/crop-cycles/{id}/status` | F | Explicit transitions only: `active`, `abandoned`, `close` (annual multi-harvest → `completed`), `retire` (perennial → `retired`), `start_season` (perennial: sets `current_season_label`). Harvest-driven transitions happen only through harvest events. Disallowed transition → 409 `invalid_cycle_transition` |
 | GET/POST | `/crop-cycles/{id}/updates` | F | Progress history / add update (stage, notes, observations, `photo_media_ids`) |
 | POST | `/crop-cycles/{id}/updates/{uid}/correction` | F | Correction as a new linked update |
 | GET | `/crop-cycles/{id}/harvest-estimates` | F | Estimate history |
 | POST | `/crop-cycles/{id}/harvest-estimates` | F | Farmer-entered estimate (window, quantity range) |
-| POST | `/crop-cycles/{id}/harvest` | F | **Confirm harvest**: date, actual quantity, unit, grade, photos → creates ProduceLot(s), updates linked orders |
+| GET | `/crop-cycles/{id}/harvest-events` | F | Harvest events in sequence, each with its lots and allocation totals |
+| POST | `/crop-cycles/{id}/harvest-events` | F | **Record a harvest event**: `harvest_date`, optional `harvest_end_date`, `season_label` (perennial: required), `is_final_harvest` (ignored/forced for single-harvest and perennial), `lots:[{quantity, unit, grade, variety_text, storage_location, photo_media_ids}]` (≥1) → 201 with event + lots + resulting cycle status. **Does not change any order status**; buyers with open orders on the cycle are notified |
+| GET | `/harvest-events/{id}` | F | Event detail |
+| POST | `/harvest-events/{id}/void` | F | `{reason}` → allowed only while none of its lots is allocated (else 409 `harvest_event_has_allocations`) |
 | GET | `/tasks?status=&due_before=&cycle=` | F | Tasks with derived `is_overdue` |
 | POST | `/tasks` | F | Farmer-created task |
 | PATCH | `/tasks/{id}` | F | Edit / `done` / `skipped` / snooze |
@@ -108,7 +125,7 @@ Public registration never accepts a `role` field.
 ### Availability (farmer side)
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| POST | `/crop-cycles/{id}/availability` | F | Create draft from cycle (window, quantity estimate, grade, asking price, visibility) |
+| POST | `/crop-cycles/{id}/availability` | F | Create draft from cycle (window, quantity estimate, grade, asking price, visibility; perennials: `season_label`) |
 | PATCH | `/availability/{id}` | F | Edit; `status`: `published` · `paused` · `closed` |
 | POST | `/availability/{id}/confirm` | F | "Still accurate" — refreshes `last_confirmed_at` |
 | GET | `/availability/mine` | F | My published supply |
@@ -145,12 +162,14 @@ Public registration never accepts a `role` field.
 ### Orders, lots and allocation
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/orders` · `/orders/{id}` | parties | Orders with status history |
-| POST | `/orders/{id}/status` | party allowed by state machine | e.g. farmer → `ready_for_pickup`; buyer → `delivered`/`completed`; either → `cancelled` with reason |
+| GET | `/orders` · `/orders/{id}` | parties | Orders with `agreed_quantity`, `allocated_quantity`, `dispatched_quantity`, `received_quantity`, status history |
+| POST | `/orders/{id}/status` | party allowed by state machine | Manual steps only: farmer → `ready_for_pickup` (requires status `allocated`), `in_transit`; buyer → `delivered` (with `received_quantity`), `completed`; either → `cancelled` (before dispatch) or `disputed`, with reason. `partially_allocated` and `allocated` **cannot** be set here — they follow allocations |
+| GET/POST | `/orders/{id}/change-requests` | parties | Propose `reduce_quantity` · `extend_delivery_window` · `cancel_remaining` |
+| POST | `/order-change-requests/{id}/accept` · `/reject` · `/withdraw` | other party / proposer | Accepting applies the change and recomputes the order status from its allocations |
 | GET | `/lots` · `/lots/{id}` | F (owner), B (allocated to their order) | Lots with actual / reserved / dispatched / available |
 | PATCH | `/lots/{id}` | F | Grade, notes, discard |
-| POST | `/orders/{id}/allocations` | F | Allocate quantity from a lot |
-| POST | `/allocations/{id}/dispatch` · `/release` | F | Mark dispatched / release reservation |
+| POST | `/orders/{id}/allocations` | F | `{lot_id, quantity}` → checks same farmer and crop, grade requirement, lot available quantity and order remaining quantity (409 `allocation_exceeds_lot` / `allocation_exceeds_order` / `lot_crop_mismatch`) → order becomes `partially_allocated` or `allocated` |
+| POST | `/allocations/{id}/dispatch` · `/release` | F | Mark dispatched / release reservation (release recomputes order status) |
 | GET | `/dashboard/buyer` | Bu | Requirements, new matches, offers awaiting response, orders by status, price benchmarks |
 
 ## 9. Market intelligence
@@ -174,8 +193,11 @@ Public registration never accepts a `role` field.
 | POST | `/admin/imports/{id}/profile` | A | Run profiling |
 | GET | `/admin/imports` · `/admin/imports/{id}` | A | Status, profile, counts, unmapped values |
 | POST | `/admin/imports/{id}/commit` · `/cancel` | A | Start import / cancel |
-| GET | `/admin/imports/{id}/rejections` | A | Summary + download URL of full rejected-rows CSV |
-| GET | `/admin/sync-runs` · POST `/admin/sync/datagov` | A | Sync history / manual sync (per state) |
+| GET | `/admin/imports/{id}/issues` | A | Issue summary by reason and outcome (`flagged` · `quarantined` · `rejected_by_rule`) + download URL of the issues CSV |
+| GET | `/admin/quarantine?reason=&status=&source=` | A | Quarantined rows with raw values and provenance |
+| POST | `/admin/quarantine/{id}/release` · `/reject` | A | Release into observations (flag 16) with optional corrected unit mapping, or reject with a note; both audited. Bulk: `POST /admin/quarantine/bulk` `{ids, action, note}` |
+| GET/POST | `/admin/import-rules` · POST `/admin/import-rules/{id}/approve` · `/retire` | A | Propose / approve / retire source-specific rules (approver ≠ proposer when ≥2 admins) |
+| GET | `/admin/sync-runs` · POST `/admin/sync/datagov` | A | Sync history / manual sync (per state). When `DATAGOV_MODE=off` or access is not granted the run is recorded as `not_configured` / `access_denied` and the response says to use historical or manual import |
 | GET/PATCH | `/admin/price-conflicts` | A | Review conflicting reports |
 | POST | `/admin/forecasts/train` · GET `/admin/forecasts/models` | A | Train candidates; view gate reports |
 
@@ -191,7 +213,7 @@ Public registration never accepts a `role` field.
 | POST | `/admin/sensors/{id}/token` | A | Rotate device token (shown once) |
 | POST | `/admin/sensors/{id}/calibrations` | A | Add calibration with evidence |
 | POST | `/admin/sensors/{id}/simulate` | A (dev/demo) | Start/stop simulator for a simulated device |
-| POST | `/iot/v1/readings` | S (device token) | Batch ingest `{readings:[{metric, raw_value, recorded_at, seq}]}` → `{accepted, duplicates, rejected}` |
+| POST | `/iot/readings` | S (device token) | Batch ingest `{readings:[{metric, raw_value, recorded_at, seq}]}` → `{accepted, duplicates, rejected}` |
 
 ## 11. AI assistant and knowledge
 
@@ -238,7 +260,8 @@ Public registration never accepts a `role` field.
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/admin/users?role=&status=&q=` · GET/PATCH `/admin/users/{id}` | A | Manage users (suspend, reactivate, reset password link) |
+| GET | `/admin/users?role=&status=&q=` · GET/PATCH `/admin/users/{id}` | A | Manage users (suspend, reactivate) |
+| POST | `/admin/users/{id}/password-reset-link` | A | One-time reset link (24 h), shown once; audited |
 | POST | `/admin/users/{id}/sessions/revoke` | A | Revoke sessions |
 | POST | `/admin/invites` · GET `/admin/invites` | A | Invite admins |
 | GET | `/admin/crop-cycles?status=&crop=&district=` | A | Monitor cycles (read-only) |
@@ -251,10 +274,15 @@ Public registration never accepts a `role` field.
 
 ## 16. System endpoints
 
-| Method | Path | Auth | Purpose |
+Full paths, exactly as used in ARCHITECTURE.md, INTEGRATIONS.md, `.env.example` and the GitHub Actions workflows:
+
+| Method | Full path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/health` · `/health/ready` | none | Liveness / readiness |
-| POST | `/internal/jobs/{job_name}` | `Bearer JOBS_SECRET` | Run a scheduled job (not in public OpenAPI) |
+| GET | `/api/v1/health` | none | Liveness (process up) — used by Render's health check |
+| GET | `/api/v1/health/ready` | none | Readiness (database reachable, migrations current) |
+| GET · POST | `/api/v1/webhooks/whatsapp` | Meta verify token · `X-Hub-Signature-256` | Webhook verification and inbound events |
+| POST | `/api/v1/iot/readings` | device token | Sensor ingest |
+| POST | `/api/v1/internal/jobs/{job_name}` | `Bearer JOBS_SECRET` | Run a scheduled job (not in public OpenAPI) |
 
 ---
 
@@ -308,9 +336,11 @@ Public registration never accepts a `role` field.
 
 ### Rules enforced by the API
 
-1. Expected quantities are returned with `"is_estimate": true`; produce lots return actual quantities only.
+1. Expected quantities are returned with `"is_estimate": true`; produce lots return actual quantities only and exist only through harvest events.
 2. Offers cannot be created by unverified buyers (403 `buyer_not_verified`).
 3. Counter/accept/reject on a proposal you made → 409 `not_your_turn`.
 4. Accepting when the availability is closed or quantity exceeds the farmer's estimate by more than 20% → 409 with explanation; farmer may still proceed after confirming.
 5. Prices are never converted between unconfirmed units; mixed units in a comparison are returned in `excluded` with reasons.
 6. Any simulated record in any response carries `is_simulated: true`.
+7. Order status moves to `partially_allocated`/`allocated` only from that order's own allocations; recording a harvest never changes an order's status.
+8. A perennial crop cycle is never completed by a harvest event; only `retire` ends it.

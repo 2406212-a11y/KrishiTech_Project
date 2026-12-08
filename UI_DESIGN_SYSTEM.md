@@ -1,6 +1,6 @@
 # KrishiTech — UI Design System
 
-Status: Phase 1 — awaiting approval. Visual direction: **hybrid** — a premium SaaS dashboard structure with a nature-inspired AgriTech identity. Initial screen designs are in the KrishiTech design canvas shared with the Phase 1 package (Farmer, Buyer and Admin artboards).
+Status: Phase 1, revision 2 (8 Dec 2026) — awaiting approval. Visual direction: **hybrid** — a premium SaaS dashboard structure with a nature-inspired AgriTech identity. Screen designs are in the KrishiTech design canvas (pages: Design system, Sign-in & onboarding, Farmer, Buyer, WhatsApp, Admin — 17 artboards); PNG and standalone HTML copies are in `docs/design/png/` and `docs/design/standalone/`.
 
 Stack: Next.js · TypeScript · Tailwind CSS · shadcn/ui (themed) · Framer Motion · Recharts · React Hook Form + Zod · lucide-react icons · next-intl.
 
@@ -96,7 +96,9 @@ Button (primary, secondary, outline, ghost, destructive; sizes sm/md/lg/xl-farme
 | `PageHeader` | Title, description, primary action, breadcrumbs |
 | `StatCard` | Figure with label, delta, optional sparkline; animated number |
 | `StageTimeline` | Nine crop stages; reported stage (solid) vs system-estimated stage (outlined marker) with legend |
-| `HarvestWindowBar` | Date range bar in gold with "estimate" label and confidence basis |
+| `HarvestWindowBar` | Date range bar in gold with "estimate" label and confidence basis; for perennials shows the current season |
+| `LifecycleBadge` | "Single harvest" · "Multiple pickings" · "Perennial · season 2026-27" |
+| `HarvestEventList` | Harvest events in sequence (date, quantity, final marker, lots created) with "Record harvest" action |
 | `CropCycleCard` | Crop, plot, days since sowing, stage, next task, harvest window |
 | `TaskItem` | Checkbox-style one-tap done, overdue state, source chip (calendar/weather/me) |
 | `ProgressUpdateForm` | Stage picker (large chips), note, photos, observations; 3 taps minimum path |
@@ -111,6 +113,8 @@ Button (primary, secondary, outline, ghost, destructive; sizes sm/md/lg/xl-farme
 | `OfferThread` | Negotiation rounds as a timeline; whose turn it is; mandi reference snapshot |
 | `OrderStatusStepper` | Order states with timestamps |
 | `LotQuantityBar` | Actual vs reserved vs dispatched vs available |
+| `OrderAllocationBar` | Agreed vs allocated vs dispatched vs received for an order; shortfall shown in warning colour |
+| `QuarantineReasonChip` | Reason code in plain words (e.g. "All prices zero") with outcome: flagged · quarantined · rejected by rule |
 | `QuantityInput` / `AreaInput` | Number + unit select (kg/quintal/tonne; acre/hectare/guntha) with conversion hint |
 | `WeatherStrip` | 7-day forecast, rain alerts, source + time |
 | `SensorChart` | Raw vs calibrated series, "uncalibrated" banner, device status |
@@ -126,7 +130,7 @@ Button (primary, secondary, outline, ghost, destructive; sizes sm/md/lg/xl-farme
 | Loading | Skeleton matching the final layout (no spinners on full pages) |
 | Empty | Illustration-free icon, one sentence, one action ("No crops yet — Add your first crop") |
 | Error | What failed in plain words, Retry, `request_id` in a details toggle |
-| Success | Toast for quick actions; inline confirmation panel for important ones (offer accepted, harvest confirmed) |
+| Success | Toast for quick actions; inline confirmation panel for important ones (offer accepted, harvest recorded) |
 
 ### Forms
 - React Hook Form + Zod; inline validation on blur, summary at top for long forms.
@@ -162,14 +166,14 @@ Mobile bottom nav: **Home · Crops · Prices · Buyers · More**. Desktop sideba
 | Dashboard | `/farmer` | Greeting + weather strip; today's tasks; active crop cycles; new offers; price snapshot for my crops; alerts |
 | My farms | `/farmer/farms`, `/farmer/farms/[id]` | Farms list; farm detail with plots, area, location |
 | Plot details | `/farmer/plots/[id]` | Plot info, crop history, current cycle, sensors, weather |
-| Crop cycles | `/farmer/crops`, `/farmer/crops/new`, `/farmer/crops/[id]` | List by status; 3-step add; cycle detail: StageTimeline, harvest window, updates, tasks, availability, lots |
+| Crop cycles | `/farmer/crops`, `/farmer/crops/new`, `/farmer/crops/[id]` | List by status; 3-step add (planting date precision and plant count for perennials); cycle detail: LifecycleBadge, StageTimeline, harvest window, harvest events with lots, updates, tasks, availability; Close cycle (multi-harvest) / Retire planting (perennial) |
 | Crop progress | `/farmer/crops/[id]/update` | Large-chip stage picker, photo, note |
 | Tasks | `/farmer/tasks` | Today / Upcoming / Overdue / Done |
 | Mandi prices | `/farmer/prices`, `/farmer/prices/[crop]` | My crops first; latest by market; trend chart; compare markets; alerts |
 | Buyer opportunities | `/farmer/opportunities` | Matching requirements with factor explanations; publish availability CTA |
 | Offers & enquiries | `/farmer/offers`, `/farmer/offers/[id]` | Received offers, whose turn, accept/counter/reject, mandi reference |
-| Harvest & lots | `/farmer/harvest`, `/farmer/harvest/[lot]` | Confirm harvest flow; lots with quantities |
-| Orders | `/farmer/orders/[id]` | Order stepper and allocation |
+| Harvest & lots | `/farmer/crops/[id]/harvest/new`, `/farmer/harvest`, `/farmer/harvest/lots/[lot]` | Record harvest event (date, one or more lots by grade, final picking toggle where allowed); all harvest events and lots with quantities |
+| Orders | `/farmer/orders/[id]` | Order stepper, OrderAllocationBar, allocate from lots, change requests |
 | Assistant | `/farmer/assistant` | Chat with citations and Listen |
 | Notifications | `/farmer/notifications` | All notifications |
 | Profile | `/farmer/profile` | Details, language, **Link WhatsApp**, consent |
@@ -185,7 +189,7 @@ Sidebar: **Dashboard · Discover crops · Requirements · Matches · Enquiries &
 | Requirements | `/buyer/requirements`, `/new`, `/[id]` | List; guided create; detail with matches |
 | Matching opportunities | `/buyer/requirements/[id]/matches` | Ranked matches, MatchFactorList, Enquire / Make offer |
 | Enquiries & offers | `/buyer/offers`, `/[id]` | Threads; OfferThread; mandi comparison |
-| Orders | `/buyer/orders`, `/[id]` | Status stepper, lots allocated, delivery |
+| Orders | `/buyer/orders`, `/[id]` | Status stepper, OrderAllocationBar, lots allocated, delivery, change requests |
 | Price benchmarks | `/buyer/prices` | Commodity × market comparison |
 | Assistant | `/buyer/assistant` | Buyer tools |
 
@@ -195,10 +199,10 @@ Sidebar groups: **Overview** (Dashboard, Reports) · **People** (Users, Buyer ve
 | Page | Route | Main content |
 |---|---|---|
 | Dashboard | `/admin` | KPIs (users by role, active cycles, open requirements, orders), pending verifications, import/sync health, delivery failures, sensor status |
-| User management | `/admin/users` | Table, filters, suspend/reactivate, sessions |
+| User management | `/admin/users` | Table, filters, suspend/reactivate, sessions, issue password-reset link |
 | Buyer verification | `/admin/verification`, `/[id]` | Queue; document viewer; approve / reject / needs info with notes |
 | Crop & variety management | `/admin/catalogue` | Crops, varieties with sourced durations, commodity links |
-| Market data | `/admin/market-data/*` | Import wizard (upload → profile → review unmapped → commit), job detail with rejections, sync runs, aliases, conflicts |
+| Market data | `/admin/market-data/*` | Import wizard (upload → profile → review unmapped → commit), job detail with issues (flagged / quarantined / rejected by rule), **Quarantine** review queue, **Import rules** (propose / approve), sync runs (incl. `not_configured`), aliases, conflicts |
 | Procurement monitoring | `/admin/procurement` | Requirements, availability, offers, orders tabs |
 | Sensor management | `/admin/sensors` | Devices, plot assignment, token rotation, calibrations, simulator |
 | News management | `/admin/news` | Sources, articles, insights review |
@@ -218,7 +222,21 @@ These describe the artboards in the design canvas.
 5. **Buyer — requirement matches:** requirement summary; ranked match cards with MatchFactorList (meets/partial/unknown); actions Enquire / Make offer.
 6. **Buyer — offer negotiation:** OfferThread with rounds, whose turn, mandi reference snapshot, accept/counter.
 7. **Admin dashboard:** KPI row, verification queue, data import health, WhatsApp delivery and sensor status.
-8. **Admin — data import job:** profile summary (rows, date range, states, units incl. unconfirmed), unmapped values to confirm, rejection reasons, Commit button.
+8. **Admin — data import job:** profile summary (rows, date range, states, units incl. unconfirmed), unmapped values to confirm, issue outcomes (flagged / quarantined / rejected by approved rule) with reasons, Commit button.
+
+Added in revision 2:
+
+9. **Login and role choice:** email/phone + password, "Forgot password?", and two clear paths to register (Farmer / Buyer); no admin option.
+10. **Farmer onboarding (mobile, 3 steps):** account → farm and first plot → language and WhatsApp linking (skippable).
+11. **Buyer registration:** business details, documents, then a pending-verification state explaining what is locked.
+12. **Farmer dashboard (desktop):** sidebar; tasks · crop cycles (including a perennial and a multi-harvest crop) · offers and orders; price snapshot; weather strip.
+13. **Buyer dashboard:** verification state, open requirements, new matches, offers awaiting response, orders with allocation progress, price benchmarks.
+14. **Buyer — create procurement requirement:** crop, variety, quantity range, window, delivery point and radius, grade, price range, visibility.
+15. **WhatsApp linking (web profile):** link code, `wa.me` button, status, consent, unlink.
+16. **WhatsApp conversation (phone mock):** link → consent → menu → price query → progress update with confirmation → offer notification with buttons → counter-offer. Mock screens are labelled as design mocks.
+17. **Farmer — record harvest (mobile):** picking number, date, one or more lots by grade, "last picking" toggle, and a note that orders are not changed until lots are allocated.
+
+Static copies of every artboard (PNG and standalone HTML) are kept in `docs/design/png/` and `docs/design/standalone/` so the designs can be reviewed without the canvas tool.
 
 ---
 

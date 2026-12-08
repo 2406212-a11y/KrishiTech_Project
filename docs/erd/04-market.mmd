@@ -42,11 +42,11 @@ erDiagram
   MARKET_VARIETY {
     int id PK
     int commodity_id FK
-    text name
+    text name "includes one Unspecified row per commodity"
   }
   GRADE {
     smallint id PK
-    text name UK
+    text name UK "includes Unspecified"
   }
   UNIT {
     smallint id PK
@@ -70,9 +70,9 @@ erDiagram
     bigint id PK
     int market_id FK
     int commodity_id FK
-    int variety_id FK
-    smallint grade_id FK
-    smallint unit_id FK
+    int variety_id FK "NOT NULL, FK (commodity_id, variety_id)"
+    smallint grade_id FK "NOT NULL"
+    smallint unit_id FK "NOT NULL"
     date reported_date
     numeric min_price
     numeric max_price
@@ -106,7 +106,40 @@ erDiagram
     text file_sha256
     text status
     jsonb profile
-    int rows_rejected
+    int rows_flagged
+    int rows_quarantined
+    int rows_rejected_by_rule
+  }
+  PRICE_QUARANTINE_RECORD {
+    bigint id PK
+    int import_job_id FK
+    int sync_run_id FK
+    smallint source_id FK
+    int source_row_number
+    jsonb raw "original row, all text"
+    text reason_codes "text[]"
+    text status "pending_review | released | rejected_by_rule | rejected_by_admin"
+    bigint released_observation_id FK
+    int rule_id FK
+  }
+  IMPORT_RULE {
+    int id PK
+    smallint source_id FK
+    text rule_code
+    jsonb condition
+    text action "reject | quarantine | import_flagged"
+    text evidence_text
+    text status "proposed | approved | retired"
+    uuid proposed_by FK
+    uuid approved_by FK
+    int version
+  }
+  DATA_IMPORT_ISSUE_SUMMARY {
+    int job_id FK
+    int sync_run_id FK
+    text reason_code
+    text outcome "flagged | quarantined | rejected_by_rule"
+    int count
   }
   DATA_SYNC_RUN {
     int id PK
@@ -158,3 +191,9 @@ erDiagram
   DATA_SYNC_RUN |o--o{ PRICE_PROVENANCE : synced
   PRICE_OBSERVATION ||--o{ PRICE_CONFLICT : "disputed by"
   PRICE_FORECAST_MODEL ||--o{ PRICE_FORECAST : produces
+  DATA_IMPORT_JOB |o--o{ PRICE_QUARANTINE_RECORD : "holds"
+  DATA_SYNC_RUN |o--o{ PRICE_QUARANTINE_RECORD : "holds"
+  IMPORT_RULE |o--o{ PRICE_QUARANTINE_RECORD : "decided by"
+  PRICE_QUARANTINE_RECORD |o--o| PRICE_OBSERVATION : "released as"
+  DATA_IMPORT_JOB |o--o{ DATA_IMPORT_ISSUE_SUMMARY : "summarised in"
+  DATA_SOURCE ||--o{ IMPORT_RULE : "has rules"

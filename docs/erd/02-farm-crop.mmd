@@ -22,6 +22,7 @@ erDiagram
     int id PK
     text name UK
     text category
+    text lifecycle_type "annual_single_harvest | annual_multi_harvest | perennial"
     smallint default_unit_id FK
   }
   CROP_VARIETY {
@@ -38,6 +39,8 @@ erDiagram
     int variety_id FK
     smallint state_id FK
     text season
+    text anchor "days_after_sowing | annual_season"
+    smallint season_start_month
     text source_title
     text source_url
     int version
@@ -63,18 +66,24 @@ erDiagram
     uuid plot_id FK
     int crop_id FK
     int variety_id FK
+    text lifecycle_type "copied from crop, immutable"
     date sowing_date
+    text sowing_date_precision
+    int plant_count
+    text current_season_label
     int expected_duration_days
     text reported_stage
     text estimated_stage
     numeric expected_production_qty
-    text status
+    numeric harvested_quantity_total
+    text status "planned | active | in_harvest | in_production | completed | abandoned | retired"
   }
   CROP_PROGRESS_UPDATE {
     uuid id PK
     uuid crop_cycle_id FK
     uuid author_user_id FK
     date update_date
+    text season_label
     text stage
     jsonb observations
     text source_channel
@@ -96,12 +105,34 @@ erDiagram
   HARVEST_ESTIMATE {
     uuid id PK
     uuid crop_cycle_id FK
+    text season_label
     text method
     date window_start
     date window_end
     numeric quantity_low
     numeric quantity_high
     bool is_current
+  }
+  HARVEST_EVENT {
+    uuid id PK
+    uuid crop_cycle_id FK
+    uuid farmer_id FK
+    smallint sequence_no "unique per cycle"
+    text season_label
+    date harvest_date
+    date harvest_end_date
+    numeric total_quantity
+    smallint unit_id FK
+    bool is_final_harvest
+    text source_channel
+    timestamptz voided_at
+  }
+  PRODUCE_LOT {
+    uuid id PK
+    uuid harvest_event_id FK "not null"
+    uuid crop_cycle_id FK
+    numeric actual_quantity
+    text grade
   }
   FARM ||--o{ PLOT : contains
   PLOT ||--o{ CROP_CYCLE : "hosts over time"
@@ -115,4 +146,6 @@ erDiagram
   CROP_CYCLE ||--o{ CROP_PROGRESS_UPDATE : records
   CROP_PROGRESS_UPDATE ||--o{ CROP_PROGRESS_PHOTO : "has photos"
   CROP_CYCLE ||--o{ CROP_TASK : schedules
-  CROP_CYCLE ||--o{ HARVEST_ESTIMATE : "estimate history"
+  CROP_CYCLE ||--o{ HARVEST_ESTIMATE : "estimate history (per season for perennials)"
+  CROP_CYCLE ||--o{ HARVEST_EVENT : "harvested in (1 for single-harvest, many otherwise)"
+  HARVEST_EVENT ||--|{ PRODUCE_LOT : "creates one or more"

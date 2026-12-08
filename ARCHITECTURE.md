@@ -1,7 +1,7 @@
 # KrishiTech — System Architecture
 
 **KrishiTech: AI-Powered Crop Lifecycle & Market Intelligence Platform**
-Status: **Phase 1 design — awaiting approval. No application code exists yet.**
+Status: **Phase 1 design, revision 2 (8 Dec 2026) — awaiting approval. No application code exists yet.**
 Last updated: 7 December 2026
 
 This document is the reference for how KrishiTech is built. Companion documents:
@@ -56,7 +56,7 @@ flowchart LR
     SVC[Service layer<br/>business rules + permissions]
     WH[WhatsApp webhook]
     IOT[Sensor ingestion]
-    JOB[Job endpoints<br/>/internal/jobs/*]
+    JOB[Job endpoints<br/>/api/v1/internal/jobs/*]
   end
 
   subgraph Data
@@ -88,9 +88,10 @@ flowchart LR
 ### Request paths
 
 - **Browser → Next.js → `/api/*` rewrite → FastAPI.** The browser only ever talks to the Next.js domain, so session cookies are first-party (no third-party-cookie problems in Safari or Chrome).
-- **WhatsApp → Meta → `POST /webhooks/whatsapp`.** Signature-verified, stored, acknowledged within milliseconds, processed asynchronously.
-- **Sensor → `POST /iot/v1/readings`.** Per-device bearer token, batched readings, idempotent.
-- **Scheduler → `POST /internal/jobs/{job}`.** GitHub Actions cron calls job endpoints with a shared secret (reminders, data.gov.in sync, weather refresh, news, outbound retries, match refresh).
+- **WhatsApp → Meta → `POST /api/v1/webhooks/whatsapp`.** Signature-verified, stored, acknowledged within milliseconds, processed asynchronously.
+- **Sensor → `POST /api/v1/iot/readings`.** Per-device bearer token, batched readings, idempotent.
+- **Scheduler → `POST /api/v1/internal/jobs/{job}`.** GitHub Actions cron calls job endpoints with a shared secret (reminders, data.gov.in sync, weather refresh, news, outbound retries, match refresh).
+- **Health → `GET /api/v1/health` and `/api/v1/health/ready`.** Every backend route, without exception, sits under `/api/v1`; [API_SPECIFICATION.md §16](API_SPECIFICATION.md#16-system-endpoints) lists the full paths.
 
 ---
 
@@ -103,9 +104,9 @@ Modules live inside one backend package (`app/modules/<module>`). Each owns its 
 | `identity` | users, sessions, roles, invites, profiles, buyer verification, audit log | — |
 | `reference` | states, districts, markets, crops, varieties, commodities, units, calendars | identity (admin) |
 | `farms` | farms, plots | identity, reference |
-| `crops` | crop cycles, progress updates, tasks, harvest estimates, stage estimation | farms, reference, media, notifications |
-| `procurement` | requirements, availability, matches, enquiries, offers, counter-offers, orders, produce lots, allocations | crops, identity, reference, market (benchmarks), notifications |
-| `market` | price records, provenance, imports, sync runs, alerts, forecasts | reference, media (import files), notifications |
+| `crops` | crop cycles (annual and perennial lifecycles), progress updates, tasks, harvest estimates, **harvest events**, stage estimation | farms, reference, media, notifications |
+| `procurement` | requirements, availability, matches, enquiries, offers, counter-offers, orders, order change requests, produce lots (created via harvest events), allocations | crops, identity, reference, market (benchmarks), notifications |
+| `market` | price records, provenance, imports, quarantine, import rules, sync runs, alerts, forecasts | reference, media (import files), notifications |
 | `weather` | weather snapshots, crop-aware weather alerts | farms, crops, reference (advisory rules), notifications |
 | `iot` | devices, readings, calibrations, sensor alerts | farms, notifications |
 | `news` | sources, articles, insights | reference, ai (extraction) |
@@ -128,13 +129,13 @@ Each decision lists the main alternative rejected and why. Verified facts carry 
 |---|---|---|---|
 | D1 | Architecture style | Modular monolith (Next.js + FastAPI + PostgreSQL) | Microservices: no scaling need, more ops for a 5-person team. |
 | D2 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Framer Motion, Recharts, React Hook Form + Zod, TanStack Query, lucide-react, next-intl | Plain React SPA: weaker routing, no server components, harder i18n. |
-| D3 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (sync, psycopg 3), Alembic, Pydantic v2 | Async SQLAlchemy: more complexity, little benefit at this load. |
+| D3 | Backend | **Python 3.12** (pinned on Render, in CI and in `pyproject.toml`), FastAPI, SQLAlchemy 2 (sync, psycopg 3), Alembic, Pydantic v2. Primary keys are **UUIDv4** from the standard library `uuid.uuid4()`, with `gen_random_uuid()` as the database default | Async SQLAlchemy: more complexity, little benefit at this load. UUIDv7: `uuid.uuid7()` exists only from Python 3.14 and would need a third-party package on 3.12; the index-locality gain is negligible at this data size. |
 | D4 | Database | Neon PostgreSQL 16+, pooled URL for the app, direct URL for Alembic, `pgvector` for RAG | Separate vector DB (Pinecone etc.): unnecessary at this corpus size; adds a service and a cost. |
 | D5 | Authentication | **Server-side sessions**: random 256-bit token in an `httpOnly`, `Secure`, `SameSite=Lax` cookie; SHA-256 hash stored in `user_session`; argon2id passwords; CSRF double-submit token | JWT in browser storage (earlier build): cannot be revoked, exposed to XSS. Third-party auth (Clerk/Auth0): extra cost and vendor lock for phone-first farmers. |
 | D6 | Roles | Exactly three roles: `farmer`, `buyer`, `admin`. Public registration offers only Farmer or Buyer. Admins are created by CLI or single-use admin invitation. | Self-selected admin role: forbidden by spec. Aggregator role (earlier build): dropped. |
 | D7 | Object storage | Cloudflare R2 (S3 API; free 10 GB-month, 1M Class A, 10M Class B ops, free egress — [R2 pricing](https://developers.cloudflare.com/r2/pricing)) with presigned uploads; local filesystem adapter in development | Storing images in PostgreSQL: bloats the 1 GB Neon free storage. |
 | D8 | Hosting | Frontend on **Vercel**; backend on **Render** web service; DB on Neon | Single host for both: Next.js is best served on Vercel; FastAPI needs a long-running Python process. |
-| D9 | Scheduled work | **GitHub Actions cron → authenticated `/internal/jobs/*` endpoints**; idempotent jobs; every run logged in `job_run` | In-process APScheduler: duplicates with several workers and stops when Render's free instance sleeps. Render cron jobs: paid. |
+| D9 | Scheduled work | **GitHub Actions cron → authenticated `/api/v1/internal/jobs/*` endpoints**; idempotent jobs; every run logged in `job_run` | In-process APScheduler: duplicates with several workers and stops when Render's free instance sleeps. Render cron jobs: paid. |
 | D10 | LLM | Anthropic **Claude Haiku 5.5** for assistant, extraction and summaries ($0.10 / $0.50 per million input/output tokens for prompts ≤100k tokens — [pricing](https://platform.claude.com/en/docs/about-claude/pricing)); provider interface allows swapping | Training/fine-tuning a model: out of scope and forbidden by spec. |
 | D11 | Embeddings | **Voyage AI `voyage-4-lite`** (200M free tokens per account, then $0.02 / M tokens — [pricing](https://docs.voyageai.com/docs/pricing)); vectors in pgvector | Local sentence-transformers: too much RAM for a free backend instance. |
 | D12 | Weather | **Open-Meteo** (no key; free for non-commercial use, <10,000 calls/day; CC BY 4.0 attribution — [terms](https://open-meteo.com/en/terms)) | Paid APIs: unnecessary for an academic, non-commercial deployment. |
@@ -144,6 +145,9 @@ Each decision lists the main alternative rejected and why. Verified facts carry 
 | D16 | Forecasting | Statistical baselines + regularised regression per commodity-market series, shown **only** when a series passes the forecast gate | Deep models: insufficient data per series. |
 | D17 | Market data identity | One `price_observation` per (market, commodity, variety, grade, unit, date) with **many provenance rows** — overlapping AGMARKNET and data.gov.in reports are not double-counted | Separate tables per source: double counting and conflicting charts. |
 | D18 | i18n | `next-intl` with English messages now; locale files for `kok`, `mr`, `hi` added later; Noto Sans Devanagari in the font stack | Hard-coded strings: blocks localisation. |
+| D19 | Harvest model | **HarvestEvent** between CropCycle and ProduceLot; crop `lifecycle_type` (`annual_single_harvest` · `annual_multi_harvest` · `perennial`) decides how a cycle ends; perennials end only when retired; order status follows allocations only ([WORKFLOWS](docs/WORKFLOWS.md)) | One "confirm harvest" per cycle: cannot represent repeated pickings (tomato, okra) or yearly harvests (mango, coconut), and wrongly moved orders on harvest. |
+| D20 | Suspicious market data | **Flag or quarantine, never auto-reject or delete**; raw rows and provenance kept; automatic rejection only under an approved, documented, source-specific `import_rule` | Rejecting all-zero or odd rows on import: loses evidence and can hide a parsing bug. |
+| D21 | data.gov.in | Treated as an **external dependency**: configurable adapter (`DATAGOV_MODE=off\|mock\|live`, resource ID in settings); historical AGMARKNET/krishlal import and manual daily upload work without it | Making the live API a prerequisite: access may need to be requested and has not been tested from this project. |
 
 ---
 
@@ -154,6 +158,7 @@ Each decision lists the main alternative rejected and why. Verified facts carry 
 1. `POST /api/v1/auth/login` verifies argon2id hash → creates `user_session` (token hash, expires 7 days, sliding renewal, IP + user agent) → sets `kt_session` (httpOnly, Secure, SameSite=Lax, Path=/) and `kt_csrf` (readable) cookies.
 2. Every state-changing request must send `X-CSRF-Token` equal to `kt_csrf`.
 3. Logout and password change revoke sessions. Admin can revoke any user's sessions.
+5. **Forgotten password:** `POST /api/v1/auth/password/forgot` always answers 202 with the same body; a single-use reset token (hash only, 30 min email link / 10 min WhatsApp code / 24 h admin link) is sent through the first configured channel; `POST /api/v1/auth/password/reset` sets the new password and revokes every session. Flow and limits: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#5-forgotten-password-and-reset).
 4. Login rate limit: 5 failures per identifier per 15 minutes, 20 per IP per 15 minutes.
 
 ### Registration
@@ -209,19 +214,19 @@ flowchart LR
 - WhatsApp delivery respects consent (`opted_in`), the 24-hour customer-service window and Meta's template rules.
 - Retries: exponential backoff (1, 5, 30, 120 min), max 5 attempts; permanent 4xx errors stop retrying and are shown to admins.
 
-### Scheduled jobs (GitHub Actions → `/internal/jobs/*`)
+### Scheduled jobs (GitHub Actions → `/api/v1/internal/jobs/*`)
 
 | Job | Frequency | Purpose |
 |---|---|---|
 | `dispatch-outbox` | every 10 min | Send/retry pending deliveries |
 | `task-reminders` | every 10 min | Create reminders for due tasks; mark overdue |
-| `sync-datagov` | daily 20:30 IST + manual | Pull latest reported prices for Goa, Maharashtra, Karnataka |
+| `sync-datagov` | daily 20:30 IST + manual — **only when `DATAGOV_MODE=live`** | Pull latest reported prices for Goa, Maharashtra, Karnataka; otherwise records a `not_configured` run and the UI shows the last imported date with a stale label |
 | `price-alerts` | after each sync | Evaluate user price alerts against new observations only |
 | `refresh-weather` | every 3 h | Refresh forecasts for active plot locations (grid-cached) |
 | `ingest-news` | every 6 h | Fetch + deduplicate + extract insights |
 | `refresh-matches` | hourly | Recompute matches for changed requirements/availability |
 | `sensor-health` | every 30 min | Flag devices not seen within their expected interval |
-| `cleanup` | daily | Expire link codes, pending AI actions, old sessions |
+| `cleanup` | daily | Expire link codes, password-reset tokens, pending AI actions, old sessions |
 
 Each job takes a Postgres advisory lock (no overlapping runs) and writes a `job_run` row (start, end, status, counts, error).
 
@@ -249,7 +254,7 @@ Each job takes a Postgres advisory lock (no overlapping runs) and writes a `job_
 | Input validation | Pydantic (backend) and Zod (frontend) schemas; enum-constrained fields |
 | Webhooks | Meta `X-Hub-Signature-256` HMAC over raw body; verify token for subscription; replay-safe via unique message IDs |
 | Sensors | Per-device token (hashed), payload size limit, rate limit, idempotent readings |
-| Jobs | `/internal/jobs/*` require `Authorization: Bearer <JOBS_SECRET>`; not exposed in OpenAPI |
+| Jobs | `/api/v1/internal/jobs/*` require `Authorization: Bearer <JOBS_SECRET>`; not exposed in OpenAPI |
 | Uploads | Presigned, size/type checked, EXIF stripped, private bucket |
 | Rate limits | Login, registration, WhatsApp inbound per number, AI messages per user, sensor ingestion per device |
 | AI | Tool whitelist per role, no model-generated SQL, retrieved text treated as data, write actions need explicit confirmation |
@@ -274,7 +279,7 @@ Each job takes a Postgres advisory lock (no overlapping runs) and writes a `job_
 krishitech-platform/
 ├── README.md  ARCHITECTURE.md  DATABASE_SCHEMA.md  API_SPECIFICATION.md
 ├── UI_DESIGN_SYSTEM.md  DEVELOPMENT_ROADMAP.md  .env.example
-├── docs/                      # integrations, risks, ERD sources (.mmd) and renders (.svg)
+├── docs/                      # integrations, workflows, risks, ERD sources (.mmd) and renders (.svg), design (canvas, PNG, standalone HTML)
 ├── backend/
 │   ├── pyproject.toml         # ruff, mypy, pytest config
 │   ├── alembic.ini  alembic/versions/
@@ -287,7 +292,7 @@ krishitech-platform/
 │   │   │   ├── weather/  iot/  news/  ai/  whatsapp/  notifications/  media/  tts/  analytics/
 │   │   ├── integrations/      # provider adapters: meta, datagov, openmeteo, anthropic, voyage, sarvam, gnews, r2
 │   │   │   └── <provider>/{base.py, real.py, mock.py}
-│   │   ├── jobs/              # job registry + /internal/jobs router
+│   │   ├── jobs/              # job registry + /api/v1/internal/jobs router
 │   │   └── cli.py             # create-admin, seed, import
 │   ├── seeds/                 # crops, varieties, states/districts, units (with sources)
 │   └── tests/                 # unit/, api/, workflows/ (acceptance), fixtures/

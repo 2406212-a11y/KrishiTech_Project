@@ -1,6 +1,6 @@
 # KrishiTech — Development Roadmap
 
-Status: Phase 1 complete, **awaiting approval**. Phases are ordered by dependency. Each phase ends with a Git checkpoint (`phase-N` tag) and passes its exit tests before the next begins.
+Status: Phase 1 complete (revision 2, 8 Dec 2026), **awaiting approval**. Phases are ordered by dependency. Each phase ends with a Git checkpoint (`phase-N` tag) and passes its exit tests before the next begins.
 
 ---
 
@@ -10,18 +10,18 @@ Statuses: **Designed** (Phase 1 design only) · In progress · Implemented (code
 
 | Module | Priority | Phase | Status | Notes |
 |---|---|---|---|---|
-| Authentication, sessions, roles, admin provisioning | P0 | 2 | Designed | |
+| Authentication, sessions, roles, admin provisioning, password reset | P0 | 2 | Designed | Reset via admin link from Phase 2; email/WhatsApp channels when configured |
 | Reference data (geography, crops, units, commodities) | P0 | 2–3 | Designed | 20 crops seeded |
 | Farmer, Buyer, Admin dashboards and layouts | P0 | 2–4 | Designed | Initial designs on the canvas |
 | Farms and plots | P0 | 3 | Designed | |
-| Crop cycles, progress updates, harvest estimates | P0 | 3 | Designed | Calendars need cited sources |
+| Crop cycles (annual and perennial), progress updates, harvest estimates | P0 | 3 | Designed | Calendars need cited sources; lifecycle classification to be confirmed |
 | Tasks and reminders | P0 | 3 | Designed | WhatsApp reminders arrive in Phase 8 |
 | Buyer profiles and verification | P0 | 4 | Designed | |
 | Procurement requirements, availability, matching | P0 | 4 | Designed | Deterministic, explainable |
 | Enquiries, offers, counter-offers, orders | P0 | 4 | Designed | |
-| Harvest confirmation, produce lots, allocation | P0 | 4 | Designed | |
-| Historical import (AGMARKNET / cleaned files) | P0 | 5 | Designed | Needs team's files |
-| data.gov.in latest prices | P0 | 5 | Designed — **API unverified** | Verification script first |
+| Harvest events, produce lots, allocation, order change requests | P0 | 3 (events, lots) + 4 (allocation, orders) | Designed | |
+| Historical import (AGMARKNET / krishlal files), quarantine, import rules | P0 | 5 | Designed | Needs team's files |
+| Latest prices: data.gov.in adapter + manual daily upload fallback | P0 | 5 | Designed — **API untested; access may need requesting** | External dependency; fallback works without it |
 | Price intelligence (trends, compare, alerts, offer vs mandi) | P0 | 5 | Designed | |
 | Notifications (in-app) | P0 | 2–4 | Designed | |
 | WhatsApp core architecture (adapter, mapping, mock) | P0 | 2 (boundary) + 8 | Designed | Live sending needs Meta credentials |
@@ -58,19 +58,20 @@ Exit: **your approval**, plus decisions in RISKS §4.
 Exit tests: register farmer and buyer; login/logout; admin cannot be self-registered; permission matrix tests; frontend builds; deployment health check green.
 
 ### Phase 3 — Farmer workflows (L)
-- Farms, plots (area units, location precision), crop cycles (3-step guided form), progress updates with photos (R2 upload, EXIF stripped), history preserved, reported vs estimated stage, harvest estimates with history, tasks (calendar-generated, farmer-created, overdue), crop calendars admin with sources, farmer dashboard.
+- Farms, plots (area units, location precision), crop cycles (3-step guided form; lifecycle types; perennial seasons), progress updates with photos (R2 upload, EXIF stripped), history preserved, reported vs estimated stage, harvest estimates with history, **harvest events creating produce lots**, close/retire cycle, tasks (calendar-generated, farmer-created, overdue), crop calendars admin with sources, farmer dashboard.
+Exit tests (added): single-harvest cycle completes on its harvest event; multi-harvest cycle stays `in_harvest` until a final event or close; perennial cycle records harvests in two seasons and stays `in_production` until retired; voiding an event with allocated lots is refused.
 Prerequisite: R2 bucket; at least one cited calendar per demo crop (team to supply sources).
 Exit tests: **Farmer workflow** (register → farm → plot → crop cycle → updates) minus prices/availability; mobile Playwright run.
 
 ### Phase 4 — B2B procurement (XL)
-- Buyer registration + verification (documents, admin queue), requirements, farmer availability with visibility controls, matching engine with factor explanations, enquiries, offers, counter-offers, acceptance → orders, harvest confirmation → produce lots, allocation, order tracking, in-app notifications for every step.
-Exit tests: **Buyer workflow**, **Procurement workflow**, farmer "publish availability" step of the Farmer workflow; concurrency tests on lot allocation and offer acceptance.
+- Buyer registration + verification (documents, admin queue), requirements, farmer availability with visibility controls, matching engine with factor explanations, enquiries, offers, counter-offers, acceptance → orders, allocation of lots from harvest events (order status follows allocations only), order change requests for shortfalls, order tracking, in-app notifications for every step.
+Exit tests: **Buyer workflow**, **Procurement workflow**, farmer "publish availability" step of the Farmer workflow; concurrency tests on lot allocation and offer acceptance; recording a harvest leaves order status unchanged; partial allocation → `partially_allocated`, full → `allocated`; release returns status; shortfall resolved only by an accepted change request.
 
 ### Phase 5 — Market intelligence (L)
-- Run `scripts/verify_datagov.py` on a normal network; commit the report; adjust the client to verified fields.
-- Import pipeline (profile → review → commit), alias/unit confirmation, provenance, conflicts, rejection CSVs; daily sync job; price pages (latest, series, compare, coverage), alerts, offer-vs-mandi, selling estimate; forecast gate + training for eligible series.
-Prerequisite: team's AGMARKNET files; data.gov.in API key.
-Exit tests: **Market workflow** (re-import creates no duplicates; overlapping API rows add provenance only; UI shows reported dates and sources); offer shows mandi reference.
+- If the team has data.gov.in access: run `scripts/verify_datagov.py` on a normal network with the real resource, key and endpoint; commit the report; adjust the adapter's field mapping; only then set `DATAGOV_MODE=live`. Without access the phase still completes using imports and manual daily upload.
+- Import pipeline (profile → review → commit), alias/unit confirmation, provenance, conflicts, **flagging, quarantine review, import rules (propose/approve)**, issues CSVs; daily sync job (when live); price pages (latest, series, compare, coverage), alerts, offer-vs-mandi, selling estimate; forecast gate + training for eligible series.
+Prerequisite: team's AGMARKNET files. Optional: data.gov.in access and API key.
+Exit tests: **Market workflow** (re-import creates no duplicates; overlapping API or manual rows add provenance only; all-zero rows are quarantined, not rejected, with no approved rule; a released row appears with flag 16; outliers are flagged and never deleted; UI shows reported dates and sources); offer shows mandi reference.
 
 ### Phase 6 — Weather and IoT (M)
 - Open-Meteo integration with grid cache, crop-stage advisory rules, weather alerts → tasks/notifications.
@@ -83,6 +84,7 @@ Prerequisite: Anthropic + Voyage keys (cost approval); curated knowledge documen
 Exit tests: **AI workflow** (authorised retrieval; refuses other users' data; prompt-injection documents ignored); 60-question evaluation passes.
 
 ### Phase 8 — WhatsApp and voice (L)
+- Choose and test the Graph API version (`WHATSAPP_API_VERSION`) against Meta's changelog and record it in the README verification log.
 - Meta Cloud API sender + webhook processor, link-code verification, consent, command router and guided flows, photo handling, status tracking, retries, templates submitted, notification channel switch; TTS (web Speech API + Sarvam for WhatsApp audio).
 Prerequisite: Meta app credentials (permanent token), approved templates, Sarvam key (cost approval).
 Exit tests: **WhatsApp workflow** (verified farmer asks, gets authorised data, submits a progress update, sees it on the web); unverified number gets no data; duplicate webhook ignored; offer on web → WhatsApp notification → farmer reply updates the same offer.
@@ -123,7 +125,7 @@ Critical path: 2 → 3 → 4 → 5 → 7 → 8 → 9. Phase 6 can run alongside 
 |---|---|---|
 | Farmer: register → farm → plot → crop cycle → updates → market prices → publish availability | pytest workflow + Playwright (mobile) | Phase 5 (all steps) |
 | Buyer: register → verification → requirement → suitable matches | pytest + Playwright | Phase 4 |
-| Procurement: offer → accept/counter → harvest confirmed → order tracked | pytest + Playwright | Phase 4 |
+| Procurement: offer → accept/counter → harvest event recorded → lots allocated → order tracked | pytest + Playwright | Phase 4 |
 | WhatsApp: verified farmer message → authorised response → update → visible on web | pytest via mock adapter; manual check on real number | Phase 8 |
 | AI: authorised retrieval; refuses another user's private data | pytest evaluation suite | Phase 7 |
 | Market: import without duplicates; API latest records; correct dates and sources in UI | pytest + Playwright | Phase 5 |
@@ -140,7 +142,9 @@ Critical path: 2 → 3 → 4 → 5 → 7 → 8 → 9. Phase 6 can run alongside 
 | Cited crop calendars / variety durations for demo crops | Phase 3 | Team (agronomy research) |
 | Cloudflare R2 bucket | Phase 3 | Team account owner |
 | AGMARKNET historical files (Goa, Maharashtra, Karnataka) | Phase 5 | Niraj / data team |
-| data.gov.in API key | Phase 5 | Team |
+| data.gov.in access request and API key (optional) | Phase 5 | Team |
+| Lifecycle classification review of the 20 crops | Phase 3 | Team agronomy lead |
+| Email provider for password resets | Phase 8 (console/admin link until then) | Team |
 | Sensor hardware and soil samples for calibration (optional) | Phase 6 | Omkar, Rohit |
 | Anthropic and Voyage API keys; knowledge documents | Phase 7 | Team |
 | Meta app credentials and template approval | Phase 8 | Team (Meta app already exists) |

@@ -1,6 +1,6 @@
 # KrishiTech — Integration Architecture
 
-Status: Phase 1 design. Facts marked **[verified]** were checked against the linked official page on 6–7 Dec 2026. Facts marked **[to verify]** must be confirmed at the start of the phase that builds them.
+Status: Phase 1 design, revision 2 (8 Dec 2026). Facts marked **[verified]** were checked against the linked official page on 6–7 Dec 2026. Facts marked **[to verify]** must be confirmed at the start of the phase that builds them.
 
 Contents: 1 WhatsApp · 2 Historical AGMARKNET import · 3 data.gov.in · 4 Market intelligence and forecasting · 5 Weather · 6 AI assistant and RAG · 7 News intelligence · 8 Text-to-speech · 9 IoT soil sensors · 10 External services and credentials
 
@@ -20,7 +20,7 @@ WhatsApp is a **farmer access channel** backed by the same services and database
 | India billing in INR from 1 Jan 2026 | [verified] same page |
 | Incoming media: URL in webhook expires after **5 minutes**; webhook media IDs expire after **7 days**; images JPEG/PNG ≤5 MB; audio ≤16 MB; OGG must be Opus, mono | [verified] [Meta media docs](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media) |
 | Webhook verification (`hub.mode`, `hub.verify_token`, `hub.challenge`) and `X-Hub-Signature-256` HMAC-SHA256 with the App Secret | Observed working on 2 Dec 2026 with the team's test app (GET verification) |
-| Graph API version to pin | [to verify] — `v25.0` was current in Sept 2026; confirm in the Meta changelog in Phase 8 |
+| Graph API version | **Not assumed.** `WHATSAPP_API_VERSION` is a required setting with no default in production; the adapter builds `https://graph.facebook.com/{WHATSAPP_API_VERSION}/…` from it. The version is chosen from Meta's changelog and tested end to end at the start of Phase 8, then recorded in the README verification log. The mock adapter ignores it | [to verify] Phase 8 |
 | Interactive limits: ≤3 reply buttons (20-char titles), list ≤10 rows (24-char titles, 72-char descriptions) | [to verify] in Phase 8 |
 | Opt-in required before business-initiated messages | [to verify] Meta business policy, Phase 8 |
 
@@ -30,7 +30,7 @@ WhatsApp is a **farmer access channel** backed by the same services and database
 sequenceDiagram
   participant U as Farmer (WhatsApp)
   participant M as Meta Cloud API
-  participant H as /webhooks/whatsapp
+  participant H as /api/v1/webhooks/whatsapp
   participant Q as whatsapp_webhook_event
   participant P as Processor (background)
   participant S as Services (crops, market, procurement, ai)
@@ -86,7 +86,9 @@ Rules:
 
 ### 1.5 Templates to submit for approval (utility category, English first)
 
-`kt_task_reminder`, `kt_offer_received`, `kt_offer_update`, `kt_order_update`, `kt_price_alert`, `kt_harvest_reminder`, `kt_weather_alert`. Exact wording is drafted in Phase 8. Each template has a matching free-form version used when the window is open.
+`kt_task_reminder`, `kt_offer_received`, `kt_offer_update`, `kt_order_update` (also used for "harvest recorded on your order's crop" and allocation changes), `kt_price_alert`, `kt_harvest_reminder`, `kt_weather_alert`. Exact wording is drafted in Phase 8. Each template has a matching free-form version used when the window is open.
+
+Optional **authentication** template `kt_password_reset_code` (one-time code for forgotten passwords). Authentication templates are charged per delivered message and need Meta approval; until approved, password reset uses email or the admin link ([WORKFLOWS §5](WORKFLOWS.md#5-forgotten-password-and-reset)). **[to verify]** category rules and price in Phase 8.
 
 ### 1.6 Reliability and limits
 
@@ -116,8 +118,12 @@ flowchart LR
   K -->|no| NEW[insert price_observation + provenance]
   K -->|yes, same values| PROV[add provenance only]
   K -->|yes, different values| CONF[keep existing, record price_conflict]
-  N -->|invalid| REJ[data_import_rejection with reason]
-  I --> DONE[completed / completed_with_rejections / failed]
+  N -->|plausible but suspicious| FLAG[insert observation with quality_flags]
+  N -->|unusable as a price| QUAR[price_quarantine_record: raw row + reasons, pending_review]
+  N -->|matches an APPROVED import_rule| RULE[quarantine record status rejected_by_rule]
+  QUAR -->|admin release| NEW
+  QUAR -->|admin reject| KEEP[status rejected_by_admin, raw row kept]
+  I --> DONE[completed / completed_with_quarantine / failed]
 ```
 
 ### 2.2 Rules
@@ -126,17 +132,42 @@ flowchart LR
 - **Row-level duplicate prevention:** observation key = (market, commodity, variety, grade, unit, reported_date). Rows identical except a source record ID are counted once.
 - **Format adapters** (selected automatically, confirmed by admin):
   - `agmarknet_csv` — AGMARKNET report export columns (state, district, market, commodity, variety, grade, min/max/modal, arrival date, arrivals where present). **[to verify]** against the team's actual files.
-  - `krishlal_cleaned_parquet` — Niraj's cleaned output (`record_id`, `source_system`, `trade_date`, `state`, `market`, `commodity`, `unit`, prices, `*_original`, flags). Rows flagged `commodity_name_bag_size_conflicts_with_unit` are imported with `quality_flag` set and excluded from charts by default.
+  - `krishlal_raw_csv` — **preferred** path for the krishlal data: the untouched original CSV, so every row (including all-zero rows) passes through the rules below with its raw values preserved.
+  - `krishlal_cleaned_parquet` — Niraj's cleaned output (`record_id`, `source_system`, `trade_date`, `state`, `market`, `commodity`, `unit`, prices, `*_original`, flags). Rows flagged `commodity_name_bag_size_conflicts_with_unit` are imported with `quality_flag` 4 and excluded from charts by default. Because the cleaning step set aside some rows, this adapter **also requires the accompanying `rejected_records.csv`** and loads those rows into quarantine (reason codes carried over), so nothing is silently lost.
   - `datagov_json` — saved data.gov.in responses.
 - **Preserve originals:** every observation stores the original market/commodity/variety/grade/unit strings and the raw price text in its provenance row.
 - **Units:** `unit_original` is always stored. A raw unit maps to a canonical unit only through a `unit_alias` the admin has **confirmed** (e.g. `Quintal` → 100 kg confirmed; `Qui` stays unconfirmed until documented). Prices with unconfirmed units are shown with "unit unconfirmed".
-- **Never invent:** missing prices stay missing; all-zero price rows are rejected with reason `no_price_information`; no interpolation.
+- **Never invent:** missing prices stay missing; no interpolation; no value is "corrected" in place.
+- **Classify, don't discard.** Every row ends in exactly one outcome, counted on the job:
+
+| Outcome | When | Examples (reason codes) | Visible in charts? |
+|---|---|---|---|
+| Imported | Valid | — | Yes |
+| Imported **flagged** | A usable price that looks unusual | modal outside min–max (1), extreme outlier vs. the series median (2), bag-size/unit conflict (4), conflicting sources (8), some but not all prices zero (32) | Yes, with a warning marker; outliers excluded from forecasts and averages by default but **never deleted** |
+| **Quarantined** | Cannot be stored as a price without guessing | `all_prices_zero`, `unparseable_date`, `non_numeric_price`, `negative_price`, `missing_market`, `missing_commodity`, `min_greater_than_max`, `unmapped_unit` | No, until an admin releases it |
+| Rejected **by rule** | Matches an **approved** `import_rule` for that source | e.g. a documented placeholder pattern, once evidence is approved | No; raw row kept in quarantine with `rule_id` |
+
+- **Raw rows and provenance are always kept:** the original file stays unchanged in R2; quarantined rows keep the full raw row (`raw jsonb`), source row number and source record ID; the issues CSV lists every non-imported row with reasons.
+- **Automatic rejection needs an approved rule.** A rule names the source, a machine-readable condition, the action, and evidence (e.g. a statement from the data owner that all-zero rows from a given system are placeholders). It is proposed by one admin and approved by another when two or more admins exist; rules are versioned and retirable, and each job records which rule versions it applied. **No rule is approved by default**, so on day one all-zero rows are quarantined, not rejected.
 - **Scope control (storage):** imports are limited to Goa, Maharashtra and Karnataka by default; Neon free storage is 1 GB per project. The profile step estimates the storage the import will add and warns above 60% of the plan limit.
-- **Rejected records** are downloadable as CSV from the job page, with reasons.
+- **Review:** the admin Quarantine page filters by reason, source and job; actions are release (optionally with a confirmed unit mapping) or reject, singly or in bulk, each audited. Released rows carry flag 16 so their history stays visible.
+- **Issues CSV** (flagged, quarantined and rule-rejected rows with reasons) is downloadable from the job page.
 
 ---
 
 ## 3. data.gov.in API (latest reported daily prices)
+
+**data.gov.in is an external dependency, not a prerequisite.** Historical import (§2) and the admin's manual daily CSV upload work without it; charts, matching benchmarks and forecasts read only from `price_observation`, whichever source filled it.
+
+### 3.0 Status and fallback
+
+| Item | Position |
+|---|---|
+| Access | The Phase 1 reviewer reports that the official resource page indicates API access **may need to be requested**. This could not be re-checked here (the page and `api.data.gov.in` were unreachable from the design environment). Access is therefore an open dependency owned by the team (task in Phase 5). |
+| Claim | **No statement in these documents says the API works.** It is described as working only after `scripts/verify_datagov.py` succeeds with the real resource ID, a real key and the real endpoint, and the dated report is committed. |
+| Configuration | `DATAGOV_MODE=off` (default) · `mock` (fixture responses, records labelled simulated) · `live`; `DATAGOV_RESOURCE_ID`, `DATAGOV_BASE_URL`, `DATAGOV_API_KEY`, `DATAGOV_PAGE_SIZE` are settings, not code constants. The adapter reads field names from a mapping table so a different resource can be configured without code changes. |
+| Fallback | (1) Historical AGMARKNET/krishlal imports; (2) **manual daily upload** of an AGMARKNET report CSV through the same import pipeline (`source=manual_daily_upload`); (3) the UI always shows the latest reported date, source and a stale label, so missing live data is visible rather than hidden. |
+| When live access fails | The sync run is stored as `access_denied` or `failed` with the response code; the admin System page shows it; nothing else changes. |
 
 ### 3.1 What is known
 
@@ -149,7 +180,7 @@ flowchart LR
 | Arrival quantity | Not present in this resource | [to verify] |
 | Coverage | Current/latest day only — history must be accumulated by storing each daily pull | [to verify] |
 | Historical alternative | "Variety-wise Daily Market Prices Data of Commodity" ([page](https://www.data.gov.in/resource/variety-wise-daily-market-prices-data-commodity)) — fields and span not listed on its page | [to verify] |
-| API key | Free registration on data.gov.in; public sample key returns ≤10 rows | [to verify] |
+| API key / access | Registration on data.gov.in; access to this resource may need to be requested (reported by the Phase 1 reviewer); public sample key believed to return ≤10 rows | [to verify] |
 
 **The API could not be called from this design environment** (the network proxy reset the connection to `api.data.gov.in`). Nothing above is assumed to work until the verification script passes.
 
@@ -165,8 +196,9 @@ flowchart LR
 
 ### 3.3 Sync design
 
-- Daily `sync-datagov` job per state, paged; results stored as observations with provenance `source=datagov`, `retrieved_at`.
-- `data_sync_run` records counts (fetched, new, provenance-only, conflicts, rejected), last successful date, errors.
+- Runs only when `DATAGOV_MODE=live`. Daily `sync-datagov` job per state, paged; results stored as observations with provenance `source=datagov`, `retrieved_at`.
+- API records pass through the **same** classification as file imports (flagged / quarantined / rejected by an approved rule); nothing is dropped.
+- `data_sync_run` records counts (fetched, new, provenance-only, conflicts, flagged, quarantined, rejected by rule), last successful date, errors, and `not_configured` / `access_denied` outcomes.
 - **No overwrite:** an API record never replaces an existing observation's values; differences go to `price_conflict` for admin review.
 - If the API fails, the UI shows the latest stored records with "Last reported <date> · source · retrieved <time>" and a stale banner.
 - Stale rule: a market-commodity price is **stale** when its latest reported date is more than 3 days before today (IST); configurable.
@@ -279,7 +311,7 @@ A fixed set of 60 test questions (20 per role, including 10 cross-user data prob
 ## 9. IoT soil sensors
 
 - Hardware: ESP32 + capacitive soil-moisture sensor (analog) + DS18B20 temperature probe.
-- **Ingestion API:** `POST /iot/v1/readings` with `Authorization: Bearer <device token>`; body = batch of `{metric, raw_value, recorded_at, seq}`; max 100 readings, 32 KB; idempotent on (device, metric, recorded_at).
+- **Ingestion API:** `POST /api/v1/iot/readings` with `Authorization: Bearer <device token>`; body = batch of `{metric, raw_value, recorded_at, seq}`; max 100 readings, 32 KB; idempotent on (device, metric, recorded_at).
 - Devices buffer readings locally when offline and send batches; `recorded_at` is device time, `received_at` is server time; clock skew >10 min is flagged.
 - Storage: `raw_value` always; `calibrated_value` only when an active `sensor_calibration` exists (method, coefficients, soil type, valid_from, evidence). Moisture is shown as "% volumetric water content (calibrated)" only with a calibration; otherwise "Raw sensor value (uncalibrated)" and **no percentage**.
 - Temperature (DS18B20) is shown in °C (factory-calibrated digital sensor).
@@ -300,7 +332,8 @@ Credentials are requested **only when the phase that needs them starts**. Develo
 | Render | Backend hosting | Phase 2 | Web service | Free to start; paid always-on **recommended before final demo** (needs approval) |
 | GitHub | Repo, CI, cron | Phase 2 | Repository + secrets | Free |
 | Cloudflare R2 | Photos, documents, import files, backups | Phase 3 | Account ID, access key, secret, bucket | Free tier (payment-method requirement [to verify]) |
-| data.gov.in | Latest daily prices | Phase 5 | API key | Free |
+| data.gov.in | Latest daily prices (optional — external dependency) | Phase 5 | Registration, API key, and resource access if it must be requested | Free [to verify] |
+| Email (SMTP provider, to choose) | Password-reset links | Phase 2 (console mode) · Phase 8 (real) | SMTP host, user, password, sender address | Free tiers exist — provider and limits **to verify**; needs approval if paid |
 | Open-Meteo | Weather | Phase 6 | None | Free (non-commercial) |
 | Anthropic | LLM | Phase 7 | API key | Usage-based; estimated low (Haiku 5.5 at $0.10/$0.50 per M tokens) — **needs approval** |
 | Voyage AI | Embeddings | Phase 7 | API key | 200M free tokens, then $0.02/M (voyage-4-lite) |

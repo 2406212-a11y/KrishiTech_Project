@@ -15,6 +15,17 @@ erDiagram
     timestamptz expires_at
     timestamptz revoked_at
   }
+  PASSWORD_RESET_TOKEN {
+    uuid id PK
+    uuid user_id FK
+    text channel "email_link | whatsapp_code | admin_link"
+    bytea token_hash UK
+    uuid created_by FK
+    timestamptz expires_at
+    smallint attempts
+    timestamptz used_at
+    timestamptz revoked_at
+  }
   ADMIN_INVITE {
     uuid id PK
     citext email
@@ -84,6 +95,7 @@ erDiagram
     bool is_simulated
   }
   APP_USER ||--o{ USER_SESSION : has
+  APP_USER ||--o{ PASSWORD_RESET_TOKEN : "may request"
   APP_USER ||--o{ ADMIN_INVITE : sends
   APP_USER ||--o| FARMER_PROFILE : "farmer details"
   APP_USER ||--o| BUYER_PROFILE : "buyer business"

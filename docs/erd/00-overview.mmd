@@ -8,8 +8,9 @@ erDiagram
   CROP_CYCLE ||--o{ CROP_PROGRESS_UPDATE : records
   CROP_CYCLE ||--o{ CROP_TASK : schedules
   CROP_CYCLE ||--o{ HARVEST_ESTIMATE : "is estimated by"
-  CROP_CYCLE ||--o| CROP_AVAILABILITY : "is published as"
-  CROP_CYCLE ||--o{ PRODUCE_LOT : "yields at harvest"
+  CROP_CYCLE ||--o{ CROP_AVAILABILITY : "is published as (one open at a time)"
+  CROP_CYCLE ||--o{ HARVEST_EVENT : "is harvested in"
+  HARVEST_EVENT ||--|{ PRODUCE_LOT : "creates one or more"
   BUYER_PROFILE ||--o{ BUYER_REQUIREMENT : publishes
   BUYER_REQUIREMENT ||--o{ MATCH : "is matched in"
   CROP_AVAILABILITY ||--o{ MATCH : "is matched in"
@@ -19,11 +20,15 @@ erDiagram
   OFFER ||--o| PROCUREMENT_ORDER : "becomes when accepted"
   PRODUCE_LOT ||--o{ LOT_ALLOCATION : "is allocated by"
   PROCUREMENT_ORDER ||--o{ LOT_ALLOCATION : "is fulfilled by"
+  PROCUREMENT_ORDER ||--o{ ORDER_CHANGE_REQUEST : "may be amended by"
   MARKET ||--o{ PRICE_OBSERVATION : reports
   COMMODITY ||--o{ PRICE_OBSERVATION : "is priced in"
+  DATA_IMPORT_JOB ||--o{ PRICE_QUARANTINE_RECORD : "holds for review"
+  IMPORT_RULE |o--o{ PRICE_QUARANTINE_RECORD : "decides (when approved)"
   CROP }o--o{ COMMODITY : "linked by crop_commodity_link"
   PLOT ||--o{ SENSOR_DEVICE : "may carry"
   SENSOR_DEVICE ||--o{ SENSOR_READING : produces
   APP_USER ||--o| WHATSAPP_ACCOUNT_MAPPING : "verified link"
+  APP_USER ||--o{ PASSWORD_RESET_TOKEN : "may request"
   APP_USER ||--o{ CONVERSATION : has
   APP_USER ||--o{ NOTIFICATION : receives
