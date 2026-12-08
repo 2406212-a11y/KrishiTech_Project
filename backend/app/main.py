@@ -68,8 +68,14 @@ def create_app() -> FastAPI:
 
 
 def _include_feature_routers(api: APIRouter) -> None:
-    """Feature routers (identity, reference, …) are registered here as each stage lands."""
-    return None
+    """Feature routers, registered as each phase lands."""
+    from app.modules.identity.admin_router import router as identity_admin_router
+    from app.modules.identity.router import router as identity_router
+    from app.modules.reference.router import router as reference_router
+
+    api.include_router(identity_router)
+    api.include_router(identity_admin_router)
+    api.include_router(reference_router)
 
 
 app = create_app()

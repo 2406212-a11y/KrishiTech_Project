@@ -30,7 +30,7 @@ Status: Phase 1 contract, **revision 2 (8 Dec 2026)** — awaiting approval. The
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | POST | `/auth/register/farmer` | P | Create farmer (name, phone, password, optional email, district, language) |
-| POST | `/auth/register/buyer` | P | Create buyer user + business profile (`pending` until verified) |
+| POST | `/auth/register/buyer` | P | Create buyer user + business profile (`verification_status = unsubmitted`; `pending` once documents are submitted; can browse but not contact farmers until `verified`) |
 | POST | `/auth/login` | P | Email or phone + password → sets session + CSRF cookies |
 | POST | `/auth/logout` | any | Revoke current session |
 | GET | `/auth/me` | any | User, role, profile summary, verification status, WhatsApp link status |
@@ -40,6 +40,7 @@ Status: Phase 1 contract, **revision 2 (8 Dec 2026)** — awaiting approval. The
 | POST | `/auth/password/reset` | P | `{token or phone+code, new_password}` → sets password, marks token used, revokes **all** sessions, audit entry, confirmation notification → 204 |
 | GET | `/auth/sessions` · DELETE `/auth/sessions/{id}` | any | List / revoke own sessions |
 | POST | `/auth/invites/{token}/accept` | P | Accept admin invite (sets name + password) |
+| GET | `/ref/public/states` · `/ref/public/districts?state=` | P | Active states and their districts, for the public registration forms |
 | GET/PATCH | `/me/profile` | F, Bu | Farmer profile or buyer business profile |
 | PATCH | `/me/preferences` | any | Language, notification channels |
 
@@ -82,7 +83,7 @@ Public registration never accepts a `role` field.
 | GET | `/ref/crops` · `/ref/crops/{id}` (varieties, calendars, linked commodities) | any | Catalogue |
 | GET | `/ref/units?kind=` | any | Units |
 | GET | `/ref/commodities?q=` | any | Market commodities |
-| POST/PATCH | `/admin/crops` · `/admin/crops/{id}` · `/admin/crops/{id}/varieties` | A | Manage catalogue (no code change needed) |
+| POST/PATCH | `/admin/crops` · `/admin/crops/{id}` · `/admin/crops/{id}/varieties` | A | Manage catalogue (no code change needed). `PATCH /admin/crops/{id}` sets `default_lifecycle_type`, `allowed_lifecycle_types`, `lifecycle_note` (422 `lifecycle_default_not_allowed` if the default is not allowed); applies to new crop cycles only; audited |
 | POST/PATCH | `/admin/calendars` · `/admin/calendars/{id}` (+ stages, activities) | A | Cited crop calendars, versioned |
 | POST/PATCH | `/admin/commodities`, `/admin/crop-commodity-links` | A | Commodity list and crop links |
 | GET/PATCH | `/admin/aliases/{markets|commodities|units}` | A | Review and confirm raw names/units from imports |
@@ -262,6 +263,8 @@ Public registration never accepts a `role` field.
 |---|---|---|---|
 | GET | `/admin/users?role=&status=&q=` · GET/PATCH `/admin/users/{id}` | A | Manage users (suspend, reactivate) |
 | POST | `/admin/users/{id}/password-reset-link` | A | One-time reset link (24 h), shown once; audited |
+| POST | `/admin/users/{id}/sessions/revoke` | A | Sign a user out everywhere; audited |
+| GET/POST · DELETE | `/admin/invites` · `/admin/invites/{id}` | A | List, create (link shown once) and revoke admin invites |
 | POST | `/admin/users/{id}/sessions/revoke` | A | Revoke sessions |
 | POST | `/admin/invites` · GET `/admin/invites` | A | Invite admins |
 | GET | `/admin/crop-cycles?status=&crop=&district=` | A | Monitor cycles (read-only) |

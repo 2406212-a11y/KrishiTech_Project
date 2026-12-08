@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     password_reset_email_ttl_minutes: int = 30
     password_reset_whatsapp_ttl_minutes: int = 10
     password_reset_admin_link_ttl_hours: int = 24
+    trust_proxy_headers: bool = False  # true behind Render / the Next.js proxy
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     # rate limits (single instance, in-memory; see assumption A9)

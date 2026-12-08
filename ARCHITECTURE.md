@@ -159,14 +159,14 @@ Each decision lists the main alternative rejected and why. Verified facts carry 
 2. Every state-changing request must send `X-CSRF-Token` equal to `kt_csrf`.
 3. Logout and password change revoke sessions. Admin can revoke any user's sessions.
 5. **Forgotten password:** `POST /api/v1/auth/password/forgot` always answers 202 with the same body; a single-use reset token (hash only, 30 min email link / 10 min WhatsApp code / 24 h admin link) is sent through the first configured channel; `POST /api/v1/auth/password/reset` sets the new password and revokes every session. Flow and limits: [docs/WORKFLOWS.md](docs/WORKFLOWS.md#5-forgotten-password-and-reset).
-4. Login rate limit: 5 failures per identifier per 15 minutes, 20 per IP per 15 minutes.
+4. Login rate limit: 5 failures per identifier per 15 minutes, 20 per IP per 15 minutes. Unsafe requests with an `Origin` outside `CORS_ORIGINS`/`APP_BASE_URL` are rejected. Behind Render/Vercel, `TRUST_PROXY_HEADERS=true` makes rate limits and audit use the first `X-Forwarded-For` address.
 
 ### Registration
 
 | Path | Who | Result |
 |---|---|---|
 | `/register/farmer` | Anyone | `farmer` account, active immediately; phone required, email optional |
-| `/register/buyer` | Anyone | `buyer` account + `buyer_profile` in `pending_verification`; can browse but cannot send enquiries/offers until an admin verifies |
+| `/register/buyer` | Anyone | `buyer` account + `buyer_profile` with `verification_status = unsubmitted` (→ `pending` when documents are submitted); can browse but cannot send enquiries/offers until an admin verifies |
 | `python -m app.cli create-admin` | Server operator | First admin |
 | `/invite/{token}` | Person holding a single-use admin invite (48 h, hashed) | `admin` account |
 
@@ -247,7 +247,7 @@ Each job takes a Postgres advisory lock (no overlapping runs) and writes a `job_
 
 | Area | Control |
 |---|---|
-| Passwords | argon2id (`argon2-cffi`), min 8 chars, breached-password list check (top 10k) |
+| Passwords | argon2id (`argon2-cffi`), min 8 chars, common-password check against the SecLists top-10k list (MIT; also catches a common word with digits/symbols appended), must not contain the user's phone number or email name |
 | Sessions | Server-side, revocable, httpOnly cookies, CSRF token |
 | Admin provisioning | CLI or single-use invite; no public path |
 | Authorisation | Role guard + service-level ownership checks + visibility projections |
