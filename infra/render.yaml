@@ -1,0 +1,35 @@
+# Render Blueprint for the KrishiTech API (free web service). Point the Blueprint at this file
+# (infra/render.yaml) when creating it in the Render dashboard; verify settings at first deployment.
+services:
+  - type: web
+    name: krishitech-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install .
+    # Free instances have no pre-deploy hook, so migrations and idempotent reference seeding run at start.
+    startCommand: alembic upgrade head && python -m app.cli seed-reference && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: APP_ENV
+        value: production
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: EMAIL_MODE
+        value: "off"
+      - key: DATABASE_URL # Neon pooled URL (…-pooler…)
+        sync: false
+      - key: DATABASE_DIRECT_URL # Neon direct URL, used by Alembic
+        sync: false
+      - key: APP_BASE_URL # the Vercel URL
+        sync: false
+      - key: CORS_ORIGINS # the Vercel URL
+        sync: false
+      - key: JOBS_SECRET
+        generateValue: true

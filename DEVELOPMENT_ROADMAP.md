@@ -1,6 +1,6 @@
 # KrishiTech — Development Roadmap
 
-Status: Phase 1 complete (revision 2, 8 Dec 2026), **awaiting approval**. Phases are ordered by dependency. Each phase ends with a Git checkpoint (`phase-N` tag) and passes its exit tests before the next begins.
+Status: Phase 1 approved (revision 2.1). **Phase 2 complete except deployment** (8 Dec 2026; see README verification log). Phases are ordered by dependency. Each phase ends with a Git checkpoint (`phase-N` tag) and passes its exit tests before the next begins.
 
 ---
 
@@ -10,9 +10,9 @@ Statuses: **Designed** (Phase 1 design only) · In progress · Implemented (code
 
 | Module | Priority | Phase | Status | Notes |
 |---|---|---|---|---|
-| Authentication, sessions, roles, admin provisioning, password reset | P0 | 2 | Designed | Reset via admin link from Phase 2; email/WhatsApp channels when configured |
-| Reference data (geography, crops, units, commodities) | P0 | 2–3 | Designed | 20 crops seeded |
-| Farmer, Buyer, Admin dashboards and layouts | P0 | 2–4 | Designed | Initial designs on the canvas |
+| Authentication, sessions, roles, admin provisioning, password reset | P0 | 2 | **Implemented** (backend + frontend, unit/API/e2e tests) | Admin reset link works; email link works in console mode (needs SMTP provider + email verification flow); WhatsApp code in Phase 8 |
+| Reference data (geography, crops, units, commodities) | P0 | 2–3 | **Implemented** for states, districts, units, crops with configurable lifecycle; commodities in Phase 5 | District list and LGD codes to verify |
+| Farmer, Buyer, Admin dashboards and layouts | P0 | 2–4 | **Implemented** (role shells, guards, dashboards with honest empty states; admin users and crop lifecycle pages) | Feature content arrives with Phases 3–8 |
 | Farms and plots | P0 | 3 | Designed | |
 | Crop cycles (annual and perennial), progress updates, harvest estimates | P0 | 3 | Designed | Calendars need cited sources; lifecycle classification to be confirmed |
 | Tasks and reminders | P0 | 3 | Designed | WhatsApp reminders arrive in Phase 8 |
@@ -24,7 +24,7 @@ Statuses: **Designed** (Phase 1 design only) · In progress · Implemented (code
 | Latest prices: data.gov.in adapter + manual daily upload fallback | P0 | 5 | Designed — **API untested; access may need requesting** | External dependency; fallback works without it |
 | Price intelligence (trends, compare, alerts, offer vs mandi) | P0 | 5 | Designed | |
 | Notifications (in-app) | P0 | 2–4 | Designed | |
-| WhatsApp core architecture (adapter, mapping, mock) | P0 | 2 (boundary) + 8 | Designed | Live sending needs Meta credentials |
+| WhatsApp core architecture (adapter, mapping, mock) | P0 | 2 (boundary) + 8 | Adapter boundary + mock **implemented**; mapping, webhook in Phase 8 | Live sending needs Meta credentials |
 | Responsive design | P0 | all | Designed | Farmer mobile-first |
 | Weather | P1 | 6 | Designed | |
 | IoT sensors (ingestion, calibration, simulator) | P1 | 6 | Designed | Hardware optional; simulator labelled |

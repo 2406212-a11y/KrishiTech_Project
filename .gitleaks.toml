@@ -1,0 +1,14 @@
+title = "KrishiTech gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local-only development credentials and placeholders"
+regexes = ['''kt_local_only''', '''Konkan-Server-2027''', '''Mango-Harvest-2027''']
+paths = [
+  '''backend/app/core/data/common_passwords_10k\.txt''',
+  '''backend/tests/.*''',  # made-up passwords used only by tests
+  '''frontend/e2e/.*''',
+  '''frontend/src/.*\.test\.tsx?''',
+]

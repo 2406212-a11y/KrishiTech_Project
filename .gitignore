@@ -17,3 +17,8 @@ node_modules/
 var/
 *.parquet
 *.csv.gz
+
+# test and coverage output
+.coverage
+coverage.xml
+htmlcov/

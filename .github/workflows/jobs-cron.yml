@@ -1,0 +1,24 @@
+name: Scheduled jobs
+
+# Calls the protected job endpoint on the deployed API. Skipped until the repository variable
+# API_BASE_URL and the secret JOBS_SECRET are set (Settings → Secrets and variables → Actions).
+on:
+  schedule:
+    - cron: "17 21 * * *" # 02:47 IST daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    if: ${{ vars.API_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run cleanup
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST "$API_BASE_URL/api/v1/internal/jobs/cleanup" \
+            -H "Authorization: Bearer $JOBS_SECRET" --max-time 120

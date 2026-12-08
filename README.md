@@ -2,8 +2,8 @@
 
 **AI-Powered Crop Lifecycle & Market Intelligence Platform** — a farmer-centred platform that helps farmers manage their crop lifecycle, understand market conditions and connect with buyers, on the web and on WhatsApp.
 
-> **Status: Phase 1 (architecture and UI design), revision 2 (8 Dec 2026) — awaiting approval.**
-> This repository currently contains design documents only. No application code has been written, and no feature, integration or deployment has been tested yet.
+> **Status: Phase 2 (foundation) complete — 8 Dec 2026.** Phase 1 design (revision 2.1) is approved and remains the implementation reference.
+> Built and tested locally: backend foundation, database migrations, authentication and role permissions, and the frontend design system with sign-in and registration. **Not yet done:** deployment to Render/Vercel and a connection test against Neon (no credentials have been provided; see the verification log).
 
 PLAN → SOW → MONITOR → GROW → FIND BUYERS → HARVEST → COMPARE PRICES → SELL
 
@@ -33,21 +33,46 @@ Initial focus: **Goa, Maharashtra and Karnataka**; designed so other Indian stat
 | [docs/design/screens](docs/design/screens) | Source of the screen designs (design canvas artboards) |
 | [docs/design/png](docs/design/png) · [docs/design/standalone](docs/design/standalone) | The same screens as PNG images and standalone HTML pages, viewable without the canvas tool |
 
-## Planned stack
+## Stack
 
 Next.js · TypeScript · Tailwind CSS · shadcn/ui · Framer Motion · Recharts · React Hook Form + Zod — Python 3.12 · FastAPI · SQLAlchemy · Alembic · Pydantic — Neon PostgreSQL + pgvector — Cloudflare R2 — Meta WhatsApp Cloud API — data.gov.in — Open-Meteo — Anthropic Claude — Voyage AI — Sarvam TTS. Hosting: Vercel (frontend), Render (backend). Details and trade-offs in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Planned repository layout
+## Repository layout
 
 ```
-backend/    FastAPI modular monolith (Phase 2)
-frontend/   Next.js app (Phase 2)
-docs/       integration notes, risks, ER diagrams, design sources
-infra/      Render and GitHub Actions configuration (Phase 2)
-scripts/    verification and developer scripts (Phase 2/5)
+backend/    FastAPI modular monolith (Python 3.12) — app/, alembic/, seeds/, tests/
+frontend/   Next.js 15.5 app — src/app (public, farmer, buyer, admin), src/components (ui, kt, layout), e2e/
+docs/       integration notes, workflows, risks, ER diagrams, design sources
+infra/      render.yaml (Render Blueprint)
+.github/    CI (lint, types, migrations, tests, e2e, gitleaks, audit) and the scheduled-jobs workflow
+scripts/    check_database.py (connection check for Neon or local PostgreSQL)
 ```
 
-Setup, deployment, external API configuration and WhatsApp setup guides will be written as each phase is built, and only after the steps have been run.
+## Run locally (tested on Ubuntu 24.04, Python 3.12.3, Node 22, PostgreSQL 16)
+
+```bash
+# 1. Database: any PostgreSQL 16 you control (local or a Neon dev branch)
+createdb krishitech_dev
+
+# 2. Backend
+cd backend
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+cp ../.env.example .env            # set DATABASE_URL (and DATABASE_DIRECT_URL for Neon)
+.venv/bin/python ../scripts/check_database.py        # prints host, SSL, migration state — never the password
+.venv/bin/alembic upgrade head
+.venv/bin/python -m app.cli seed-reference            # states, districts, units, 20 crops
+.venv/bin/python -m app.cli create-admin --email you@example.com --name "Your Name"   # prompts for a password
+.venv/bin/uvicorn app.main:app --reload --port 8000  # API docs: http://localhost:8000/api/v1/docs
+
+# 3. Frontend (second terminal)
+cd frontend && npm install && npm run dev            # http://localhost:3000
+
+# Tests
+cd backend && .venv/bin/pytest                        # uses TEST_DATABASE_URL (local, disposable; refuses Neon)
+cd frontend && npm test && npm run build && npm run e2e
+```
+
+Deployment, external API and WhatsApp setup guides are written only after the steps have been run for real.
 
 ## Data honesty rules (apply to every phase)
 
@@ -67,4 +92,12 @@ Setup, deployment, external API configuration and WhatsApp setup guides will be 
 | data.gov.in API | No — not reachable from the design environment; access may need to be requested (reported by the Phase 1 reviewer) | 7–8 Dec 2026 | Connection reset by proxy; resource page blocked to automated fetch; treated as an external dependency (`DATAGOV_MODE=off`) until the Phase 5 verification script passes |
 | WhatsApp Graph API version | Not chosen | — | Set and tested at the start of Phase 8 |
 | Third-party plan limits (Neon, Render, R2, Open-Meteo, Meta pricing, Anthropic, Voyage, Sarvam) | Documentation checked | 6–7 Dec 2026 | Links in [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
-| Application code, tests, deployment | Not started | — | Phase 2 onwards |
+| Backend: migrations upgrade → `alembic check` → downgrade → upgrade | Yes (local PostgreSQL 16.15) | 8 Dec 2026 | `tests/test_migrations.py`; CI runs `alembic upgrade head && alembic check` |
+| Backend tests (auth, permissions, migrations, config, providers, jobs) | Yes — 66 passed, 88% line coverage | 8 Dec 2026 | `pytest` on local PostgreSQL 16.15 |
+| Frontend unit tests, lint, type-check, production build | Yes — 12 passed; build OK | 8 Dec 2026 | `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` |
+| End-to-end (fresh DB → FastAPI → Next.js production build) | Yes — 8 passed (desktop + phone) | 8 Dec 2026 | `npm run e2e` |
+| Dependency audit (frontend production deps) | 0 known vulnerabilities | 8 Dec 2026 | `npm audit --omit=dev` |
+| Secret scan | No leaks (test-only passwords allow-listed) | 8 Dec 2026 | gitleaks 8.21.2 over full history |
+| Neon PostgreSQL connection | **No — not tested** (no credentials provided) | — | Run `scripts/check_database.py` with the team's Neon URLs; then `alembic upgrade head` |
+| GitHub Actions CI | **Not run yet** (workflow written and YAML-validated; no remote repository connected) | — | Runs on the first push |
+| Render / Vercel deployment and health check | **Not done** (no accounts connected) | — | `infra/render.yaml`; Vercel project with root `frontend/` and `BACKEND_ORIGIN` |

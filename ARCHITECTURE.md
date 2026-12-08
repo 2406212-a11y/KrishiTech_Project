@@ -128,7 +128,7 @@ Each decision lists the main alternative rejected and why. Verified facts carry 
 | # | Decision | Chosen | Rejected and why |
 |---|---|---|---|
 | D1 | Architecture style | Modular monolith (Next.js + FastAPI + PostgreSQL) | Microservices: no scaling need, more ops for a 5-person team. |
-| D2 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Framer Motion, Recharts, React Hook Form + Zod, TanStack Query, lucide-react, next-intl | Plain React SPA: weaker routing, no server components, harder i18n. |
+| D2 | Frontend | Next.js **15.5** (App Router; actively patched line — 16.x adopted later as a planned upgrade), TypeScript, Tailwind CSS 4, shadcn/ui-style components (Radix + cva, written in-repo), Framer Motion, Recharts 3, React Hook Form + Zod 4, lucide-react, next-intl 4, self-hosted Inter. TanStack Query is added in Phase 3 when list/detail data pages arrive (Phase 2 uses a small typed fetch client and an auth context) | Plain React SPA: weaker routing, no server components, harder i18n. |
 | D3 | Backend | **Python 3.12** (pinned on Render, in CI and in `pyproject.toml`), FastAPI, SQLAlchemy 2 (sync, psycopg 3), Alembic, Pydantic v2. Primary keys are **UUIDv4** from the standard library `uuid.uuid4()`, with `gen_random_uuid()` as the database default | Async SQLAlchemy: more complexity, little benefit at this load. UUIDv7: `uuid.uuid7()` exists only from Python 3.14 and would need a third-party package on 3.12; the index-locality gain is negligible at this data size. |
 | D4 | Database | Neon PostgreSQL 16+, pooled URL for the app, direct URL for Alembic, `pgvector` for RAG | Separate vector DB (Pinecone etc.): unnecessary at this corpus size; adds a service and a cost. |
 | D5 | Authentication | **Server-side sessions**: random 256-bit token in an `httpOnly`, `Secure`, `SameSite=Lax` cookie; SHA-256 hash stored in `user_session`; argon2id passwords; CSRF double-submit token | JWT in browser storage (earlier build): cannot be revoked, exposed to XSS. Third-party auth (Clerk/Auth0): extra cost and vendor lock for phone-first farmers. |
@@ -290,8 +290,9 @@ krishitech-platform/
 │   │   │   ├── identity/      # models.py schemas.py service.py router.py permissions.py
 │   │   │   ├── reference/  farms/  crops/  procurement/  market/
 │   │   │   ├── weather/  iot/  news/  ai/  whatsapp/  notifications/  media/  tts/  analytics/
-│   │   ├── integrations/      # provider adapters: meta, datagov, openmeteo, anthropic, voyage, sarvam, gnews, r2
-│   │   │   └── <provider>/{base.py, real.py, mock.py}
+│   │   │   ├── platform/      # audit log helper, app settings
+│   │   │   └── system/        # /api/v1/health, /api/v1/health/ready
+│   │   ├── integrations/      # providers.py: interfaces + labelled mocks + factory (real adapters added per phase); email/
 │   │   ├── jobs/              # job registry + /api/v1/internal/jobs router
 │   │   └── cli.py             # create-admin, seed, import
 │   ├── seeds/                 # crops, varieties, states/districts, units (with sources)
@@ -315,8 +316,8 @@ krishitech-platform/
 │   │   └── styles/            # tokens.css
 │   └── e2e/                   # Playwright acceptance tests
 ├── infra/
-│   ├── render.yaml            # backend service definition
-│   └── github/workflows/      # ci.yml, jobs-cron.yml, keep-warm.yml (copied to .github/ in Phase 2)
+│   └── render.yaml            # backend service definition
+├── .github/workflows/         # ci.yml, jobs-cron.yml (keep-warm.yml added at deployment if needed)
 └── scripts/                   # verify_datagov.py, dev helpers
 ```
 
