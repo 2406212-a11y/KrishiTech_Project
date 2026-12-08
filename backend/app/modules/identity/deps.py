@@ -68,7 +68,7 @@ def request_meta(request: Request) -> RequestMeta:
 
 def _origin_allowed(origin: str) -> bool:
     s = get_settings()
-    allowed = {o.rstrip("/") for o in s.cors_origins} | {s.app_base_url.rstrip("/")}
+    allowed = set(s.cors_origin_list) | {s.app_base_url.rstrip("/")}
     parts = urlsplit(origin)
     return f"{parts.scheme}://{parts.netloc}" in allowed
 

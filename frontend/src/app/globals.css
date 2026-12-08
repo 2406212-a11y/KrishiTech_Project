@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* KrishiTech design tokens (UI_DESIGN_SYSTEM.md §2–§5). Defined as CSS variables so a dark theme
+   can be added later; v1 ships light only. */
+@theme {
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-forest-950: #0b2a20;
+  --color-forest-800: #14503a;
+  --color-forest-700: #1b5e43;
+  --color-leaf-600: #3e8e3a;
+  --color-leaf-500: #5baa4a;
+  --color-soft-100: #e6f2e0;
+  --color-soft-50: #f2f8ee;
+  --color-offwhite: #faf8f3;
+  --color-surface: #ffffff;
+  --color-charcoal-900: #1e2420;
+  --color-charcoal-600: #56605a;
+  --color-line: #e3e6df;
+  --color-gold-500: #d9a21b;
+  --color-gold-100: #fbf1d6;
+  --color-gold-800: #7a5a0e;
+  --color-warning-700: #b54708;
+  --color-warning-50: #fef4e6;
+  --color-danger-700: #b42318;
+  --color-danger-50: #fdecea;
+  --color-info-700: #1d5fa8;
+  --color-info-50: #eaf2fb;
+  --color-sim-700: #6b4fa0;
+  --color-sim-50: #f1ecf8;
+
+  --radius-input: 8px;
+  --radius-button: 12px;
+  --radius-card: 16px;
+  --radius-hero: 24px;
+
+  --shadow-card: 0 1px 2px rgba(17, 59, 44, 0.06), 0 4px 12px rgba(17, 59, 44, 0.04);
+  --shadow-raised: 0 12px 32px rgba(17, 59, 44, 0.12);
+
+  --ease-kt: cubic-bezier(0.2, 0, 0, 1);
+  --duration-micro: 150ms;
+  --duration-enter: 200ms;
+  --duration-panel: 250ms;
+  --duration-page: 300ms;
+
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-offwhite);
+    color: var(--color-charcoal-900);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-forest-700) 55%, transparent);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

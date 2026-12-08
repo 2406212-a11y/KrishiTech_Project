@@ -1,0 +1,21 @@
+{
+  "brand": { "name": "KrishiTech", "tagline": "From sowing to selling, in one place." },
+  "nav": {
+    "dashboard": "Dashboard", "farms": "My farms", "crops": "Crop cycles", "tasks": "Tasks",
+    "prices": "Mandi prices", "opportunities": "Buyer opportunities", "offers": "Offers",
+    "harvest": "Harvest & lots", "orders": "Orders", "assistant": "Assistant", "profile": "Profile",
+    "discover": "Discover crops", "requirements": "Requirements", "enquiries": "Enquiries & offers",
+    "benchmarks": "Price benchmarks", "business": "Business profile", "users": "Users",
+    "verification": "Buyer verification", "catalogue": "Crops & lifecycle", "imports": "Imports & sync",
+    "audit": "Audit log", "signOut": "Sign out", "more": "More"
+  },
+  "auth": {
+    "signIn": "Sign in", "signInHint": "Use the email or mobile number you registered with.",
+    "identifier": "Email or mobile number", "password": "Password", "forgot": "Forgot password?",
+    "newHere": "New to KrishiTech? Choose how you will use it",
+    "farmerCard": "I grow crops", "farmerCardHint": "Farms, crop tracking, prices, buyer offers, WhatsApp.",
+    "buyerCard": "I buy produce", "buyerCardHint": "Business account. Offers open after admin verification.",
+    "registerFarmer": "Register as farmer", "registerBuyer": "Register as buyer",
+    "adminNote": "Admin accounts are created only by invitation. There is no admin option at registration."
+  }
+}

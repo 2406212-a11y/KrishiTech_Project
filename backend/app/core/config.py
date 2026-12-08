@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,7 +35,8 @@ class Settings(BaseSettings):
     password_reset_whatsapp_ttl_minutes: int = 10
     password_reset_admin_link_ttl_hours: int = 24
     trust_proxy_headers: bool = False  # true behind Render / the Next.js proxy
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # Comma-separated, as in .env.example (e.g. "http://localhost:3000,https://krishitech.example").
+    cors_origins: str = "http://localhost:3000"
 
     # rate limits (single instance, in-memory; see assumption A9)
     login_fail_limit_identifier: int = 5
@@ -65,13 +66,6 @@ class Settings(BaseSettings):
     whatsapp_api_version: str = ""
     tts_server_mode: Literal["off", "sarvam"] = "off"
 
-    @field_validator("cors_origins", mode="before")
-    @classmethod
-    def _split_origins(cls, v: object) -> object:
-        if isinstance(v, str):
-            return [o.strip() for o in v.split(",") if o.strip()]
-        return v
-
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.app_env == "production":
@@ -87,6 +81,10 @@ class Settings(BaseSettings):
             if problems:
                 raise ValueError("; ".join(problems))
         return self
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def migration_url(self) -> str:
