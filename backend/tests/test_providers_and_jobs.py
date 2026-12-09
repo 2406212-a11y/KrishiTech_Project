@@ -86,3 +86,76 @@ def test_cleanup_expires_old_reset_tokens(client: TestClient, db: Session) -> No
     assert cleanup(db)["reset_tokens_expired"] == 1
     db.commit()
     assert db.scalar(select(PasswordResetToken.revoked_at)) is not None
+
+
+def test_job_concurrency_uses_advisory_lock(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    from app.core.config import get_settings
+    from app.jobs import router as jobs_router
+
+    monkeypatch.setattr(get_settings(), "jobs_secret", "s" * 40)
+    entered = threading.Event()
+    release = threading.Event()
+    calls = 0
+
+    def slow_job(session: Session) -> dict[str, int]:
+        nonlocal calls
+        calls += 1
+        entered.set()
+        assert release.wait(timeout=5)
+        return {"ok": 1}
+
+    monkeypatch.setitem(jobs_router.JOBS, "slow_test", slow_job)
+
+    results: list[tuple[int, dict[str, object]]] = []
+
+    def invoke() -> None:
+        with TestClient(client.app, base_url="http://testserver") as c:
+            r = c.post("/api/v1/internal/jobs/slow_test", headers={"Authorization": "Bearer " + "s" * 40})
+            results.append((r.status_code, r.json()))
+
+    t1 = threading.Thread(target=invoke)
+    t1.start()
+    assert entered.wait(timeout=5)
+
+    r2 = client.post("/api/v1/internal/jobs/slow_test", headers={"Authorization": "Bearer " + "s" * 40})
+    assert r2.status_code == 200, r2.text
+    assert r2.json() == {"job": "slow_test", "status": "skipped_locked"}
+
+    release.set()
+    t1.join(timeout=5)
+    assert calls == 1
+    assert results == [(200, {"job": "slow_test", "status": "succeeded", "stats": {"ok": 1}})]
+
+
+def test_failed_job_is_recorded_and_returns_500(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import get_settings
+    from app.jobs import router as jobs_router
+    from app.jobs.models import JobRun
+
+    monkeypatch.setattr(get_settings(), "jobs_secret", "s" * 40)
+
+    def broken_job(session: Session) -> dict[str, int]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setitem(jobs_router.JOBS, "broken_test", broken_job)
+    r = client.post("/api/v1/internal/jobs/broken_test", headers={"Authorization": "Bearer " + "s" * 40})
+    assert r.status_code == 500
+    assert r.json()["status"] == "failed"
+    assert r.json()["error"] == "RuntimeError"
+
+    row = db.scalar(select(JobRun).where(JobRun.job_name == "broken_test"))
+    assert row is not None
+    assert row.status == "failed"
+    assert row.error == "RuntimeError: boom"
+    assert row.finished_at is not None
+
+    # Advisory lock was released in finally, so a subsequent run can acquire it.
+    monkeypatch.setitem(jobs_router.JOBS, "broken_test", lambda _s: {"recovered": 1})
+    r2 = client.post("/api/v1/internal/jobs/broken_test", headers={"Authorization": "Bearer " + "s" * 40})
+    assert r2.status_code == 200 and r2.json()["status"] == "succeeded"

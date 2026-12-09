@@ -222,17 +222,17 @@ def authenticate(db: Session, identifier: str, password: str, meta: RequestMeta)
     s = get_settings()
     window = s.login_window_minutes * 60
     id_key, ip_key = _login_keys(identifier, meta.ip)
-    if limiter.count(id_key, window) >= s.login_fail_limit_identifier or (
-        ip_key and limiter.count(ip_key, window) >= s.login_fail_limit_ip
+    if (ip_key and limiter.count(ip_key, window) >= s.login_fail_limit_ip) or (
+        limiter.count(id_key, window) >= s.login_fail_limit_identifier
     ):
         raise rate_limited("Too many failed sign-in attempts. Please wait 15 minutes and try again.")
 
     user = find_user_by_identifier(db, identifier)
     ok = verify_password(user.password_hash if user else None, password)
     if not user or not ok:
-        limiter.hit(id_key, window)
         if ip_key:
             limiter.hit(ip_key, window)
+        limiter.hit(id_key, window)
         raise AppError(401, "invalid_credentials", "The phone/email or password is not correct.")
     if user.status != "active":
         raise AppError(
@@ -374,9 +374,10 @@ def forgot_password(db: Session, identifier: str, meta: RequestMeta) -> None:
     started = time.monotonic()
     s = get_settings()
     key = identifier.strip().lower()
-    allowed = limiter.allow(f"forgot:id:{key}", s.reset_limit_identifier_per_hour, 3600)
+    ip_allowed = True
     if meta.ip:
-        allowed = limiter.allow(f"forgot:ip:{meta.ip}", s.reset_limit_ip_per_hour, 3600) and allowed
+        ip_allowed = limiter.allow(f"forgot:ip:{meta.ip}", s.reset_limit_ip_per_hour, 3600)
+    allowed = ip_allowed and limiter.allow(f"forgot:id:{key}", s.reset_limit_identifier_per_hour, 3600)
     user = find_user_by_identifier(db, identifier) if allowed else None
     # Channels in order: verified email link now; WhatsApp code in Phase 8 (approved auth template).
     if user is not None and user.status == "active" and user.email and user.email_verified_at is not None:
