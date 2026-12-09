@@ -106,7 +106,9 @@ class BuyerRequirement(Base):
         check_in("status", "status", REQUIREMENT_STATUSES),
         CheckConstraint("period_end >= period_start", name="period_order"),
         CheckConstraint("quantity > 0", name="quantity_positive"),
-        CheckConstraint("price_min IS NULL OR price_max IS NULL OR price_max >= price_min", name="price_range"),
+        CheckConstraint(
+            "price_min IS NULL OR price_max IS NULL OR price_max >= price_min", name="price_range"
+        ),
         Index("ix_buyer_requirement_crop_status", "crop_id", "status", "period_start"),
     )
 
@@ -193,7 +195,9 @@ class Enquiry(Base):
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
 
-    messages: Mapped[list[EnquiryMessage]] = relationship(back_populates="enquiry", order_by="EnquiryMessage.created_at")
+    messages: Mapped[list[EnquiryMessage]] = relationship(
+        back_populates="enquiry", order_by="EnquiryMessage.created_at"
+    )
 
 
 class EnquiryMessage(Base):
@@ -296,7 +300,9 @@ class ProcurementOrder(Base):
     __table_args__ = (
         check_in("status", "status", ORDER_STATUSES),
         CheckConstraint("agreed_quantity > 0", name="agreed_positive"),
-        CheckConstraint("allocated_quantity >= 0 AND allocated_quantity <= agreed_quantity", name="allocated_bounds"),
+        CheckConstraint(
+            "allocated_quantity >= 0 AND allocated_quantity <= agreed_quantity", name="allocated_bounds"
+        ),
         Index("ix_procurement_order_farmer_status", "farmer_id", "status"),
         Index("ix_procurement_order_buyer_status", "buyer_profile_id", "status"),
     )
@@ -336,7 +342,9 @@ class ProcurementOrder(Base):
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
 
-    events: Mapped[list[OrderStatusEvent]] = relationship(back_populates="order", order_by="OrderStatusEvent.id")
+    events: Mapped[list[OrderStatusEvent]] = relationship(
+        back_populates="order", order_by="OrderStatusEvent.id"
+    )
     allocations: Mapped[list[LotAllocation]] = relationship(back_populates="order")
 
 

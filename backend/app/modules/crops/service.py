@@ -618,6 +618,32 @@ def record_harvest_event(
         cycle.status = "in_harvest"
 
     db.flush()
+    # Notify buyers with open orders on this cycle (never changes order status).
+    from app.modules.identity.models import BuyerProfile
+    from app.modules.notifications.service import notify
+    from app.modules.procurement.models import ProcurementOrder
+
+    open_orders = list(
+        db.scalars(
+            select(ProcurementOrder).where(
+                ProcurementOrder.crop_cycle_id == cycle.id,
+                ProcurementOrder.status.in_(("confirmed", "partially_allocated")),
+            )
+        )
+    )
+    for ord_row in open_orders:
+        bp = db.get(BuyerProfile, ord_row.buyer_profile_id)
+        if bp:
+            notify(
+                db,
+                user_id=bp.user_id,
+                type="harvest_recorded",
+                title=f"New harvest recorded for {ord_row.order_number}",
+                body=f"Farmer recorded {total_display} {display_unit.code} across {len(lot_rows)} lot(s).",
+                entity_type="procurement_order",
+                entity_id=ord_row.id,
+            )
+
     record(
         db,
         "harvest_event.record",

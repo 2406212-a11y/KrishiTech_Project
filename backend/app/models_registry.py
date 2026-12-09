@@ -8,4 +8,5 @@ from app.modules.identity import models as _identity  # noqa: F401
 from app.modules.media import models as _media  # noqa: F401
 from app.modules.notifications import models as _notifications  # noqa: F401
 from app.modules.platform import models as _platform  # noqa: F401
+from app.modules.procurement import models as _procurement  # noqa: F401
 from app.modules.reference import models as _reference  # noqa: F401
