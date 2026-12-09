@@ -548,7 +548,6 @@ def create_enquiry(db: Session, ctx: AuthContext, data: EnquiryCreate, meta: Req
     req = db.get(BuyerRequirement, data.requirement_id) if data.requirement_id else None
     avail = db.get(CropAvailability, data.availability_id) if data.availability_id else None
 
-    crop_cycle_id: uuid.UUID | None = None
     if ctx.role == "buyer":
         bp = ctx.user.buyer_profile
         if bp is None or bp.verification_status != "verified":

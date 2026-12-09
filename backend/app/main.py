@@ -74,6 +74,7 @@ def _include_feature_routers(api: APIRouter) -> None:
     from app.modules.farms.router import router as farms_router
     from app.modules.identity.admin_router import router as identity_admin_router
     from app.modules.identity.router import router as identity_router
+    from app.modules.market.router import router as market_router
     from app.modules.media.router import router as media_router
     from app.modules.notifications.router import router as notifications_router
     from app.modules.procurement.router import router as procurement_router
@@ -87,6 +88,7 @@ def _include_feature_routers(api: APIRouter) -> None:
     api.include_router(farms_router)
     api.include_router(crops_router)
     api.include_router(procurement_router)
+    api.include_router(market_router)
     api.include_router(jobs_router)
 
 

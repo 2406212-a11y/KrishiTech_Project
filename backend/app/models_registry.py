@@ -5,6 +5,7 @@ from app.jobs import models as _jobs  # noqa: F401
 from app.modules.crops import models as _crops  # noqa: F401
 from app.modules.farms import models as _farms  # noqa: F401
 from app.modules.identity import models as _identity  # noqa: F401
+from app.modules.market import models as _market  # noqa: F401
 from app.modules.media import models as _media  # noqa: F401
 from app.modules.notifications import models as _notifications  # noqa: F401
 from app.modules.platform import models as _platform  # noqa: F401
