@@ -40,13 +40,13 @@ type NavItem = { href: string; label: string; icon: ComponentType<{ className?: 
 export const NAV: Record<Role, NavItem[]> = {
   farmer: [
     { href: "/farmer", label: "Dashboard", icon: Home, ready: true },
-    { href: "/farmer/farms", label: "My farms", icon: Map },
-    { href: "/farmer/crops", label: "Crop cycles", icon: Sprout },
-    { href: "/farmer/tasks", label: "Tasks", icon: ClipboardList },
+    { href: "/farmer/farms", label: "My farms", icon: Map, ready: true },
+    { href: "/farmer/crops", label: "Crop cycles", icon: Sprout, ready: true },
+    { href: "/farmer/tasks", label: "Tasks", icon: ClipboardList, ready: true },
     { href: "/farmer/prices", label: "Mandi prices", icon: IndianRupee },
     { href: "/farmer/opportunities", label: "Buyer opportunities", icon: FileSearch },
     { href: "/farmer/offers", label: "Offers", icon: Handshake },
-    { href: "/farmer/harvest", label: "Harvest & lots", icon: Package },
+    { href: "/farmer/harvest", label: "Harvest & lots", icon: Package, ready: true },
     { href: "/farmer/orders", label: "Orders", icon: Truck },
     { href: "/farmer/assistant", label: "Assistant", icon: Bot },
     { href: "/farmer/profile", label: "Profile", icon: User, ready: true },

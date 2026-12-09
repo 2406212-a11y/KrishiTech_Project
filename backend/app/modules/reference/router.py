@@ -16,7 +16,16 @@ from app.core.db import get_db
 from app.core.errors import AppError, not_found
 from app.modules.identity.deps import AuthContext, get_auth, request_meta, require_role
 from app.modules.platform.audit import record
-from app.modules.reference.models import Crop, District, State, Unit
+from app.modules.reference.models import (
+    Crop,
+    CropCalendar,
+    CropCalendarActivity,
+    CropCalendarStage,
+    CropVariety,
+    District,
+    State,
+    Unit,
+)
 
 router = APIRouter(tags=["reference"])
 
@@ -206,3 +215,167 @@ def patch_crop(
     )
     db.commit()
     return _crop_out(db, c)
+
+
+class VarietyOut(BaseModel):
+    id: int
+    crop_id: int
+    name: str
+    duration_min_days: int | None
+    duration_max_days: int | None
+    duration_source: str | None
+
+
+class CalendarStageIn(BaseModel):
+    stage: str
+    start_day: int = Field(ge=0)
+    end_day: int = Field(ge=0)
+
+
+class CalendarActivityIn(BaseModel):
+    stage: str
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    day_offset: int = Field(ge=0)
+    recurrence_days: int | None = Field(default=None, gt=0)
+
+
+class CalendarCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    crop_id: int
+    variety_id: int | None = None
+    state_id: int | None = None
+    season: Literal["kharif", "rabi", "summer", "perennial", "any"] = "any"
+    anchor: Literal["days_after_sowing", "annual_season"] = "days_after_sowing"
+    season_start_month: int | None = Field(default=None, ge=1, le=12)
+    season_start_day: int | None = Field(default=None, ge=1, le=31)
+    name: str = Field(min_length=1, max_length=200)
+    source_title: str = Field(min_length=1, max_length=300)
+    source_url: str | None = None
+    stages: list[CalendarStageIn] = Field(default_factory=list)
+    activities: list[CalendarActivityIn] = Field(default_factory=list)
+
+
+class CalendarOut(BaseModel):
+    id: int
+    crop_id: int
+    variety_id: int | None
+    state_id: int | None
+    season: str
+    anchor: str
+    name: str
+    source_title: str
+    source_url: str | None
+    version: int
+    is_active: bool
+
+
+@router.get("/ref/crops/{crop_id}/varieties", response_model=list[VarietyOut])
+def crop_varieties(
+    crop_id: int, _: AuthContext = Depends(get_auth), db: Session = Depends(get_db)
+) -> list[VarietyOut]:
+    rows = db.scalars(
+        select(CropVariety)
+        .where(CropVariety.crop_id == crop_id, CropVariety.is_active.is_(True))
+        .order_by(CropVariety.name)
+    )
+    return [
+        VarietyOut(
+            id=v.id,
+            crop_id=v.crop_id,
+            name=v.name,
+            duration_min_days=v.duration_min_days,
+            duration_max_days=v.duration_max_days,
+            duration_source=v.duration_source,
+        )
+        for v in rows
+    ]
+
+
+@router.get("/ref/crops/{crop_id}/calendars", response_model=list[CalendarOut])
+def crop_calendars(
+    crop_id: int, _: AuthContext = Depends(get_auth), db: Session = Depends(get_db)
+) -> list[CalendarOut]:
+    rows = db.scalars(
+        select(CropCalendar)
+        .where(CropCalendar.crop_id == crop_id, CropCalendar.is_active.is_(True))
+        .order_by(CropCalendar.version.desc())
+    )
+    return [
+        CalendarOut(
+            id=c.id,
+            crop_id=c.crop_id,
+            variety_id=c.variety_id,
+            state_id=c.state_id,
+            season=c.season,
+            anchor=c.anchor,
+            name=c.name,
+            source_title=c.source_title,
+            source_url=c.source_url,
+            version=c.version,
+            is_active=c.is_active,
+        )
+        for c in rows
+    ]
+
+
+@router.post("/admin/calendars", response_model=CalendarOut, status_code=201)
+def create_calendar(
+    data: CalendarCreate,
+    request: Request,
+    ctx: AuthContext = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> CalendarOut:
+    if db.get(Crop, data.crop_id) is None:
+        raise not_found("Crop not found.")
+    cal = CropCalendar(
+        crop_id=data.crop_id,
+        variety_id=data.variety_id,
+        state_id=data.state_id,
+        season=data.season,
+        anchor=data.anchor,
+        season_start_month=data.season_start_month if data.anchor == "annual_season" else None,
+        season_start_day=data.season_start_day if data.anchor == "annual_season" else None,
+        name=data.name,
+        source_title=data.source_title,
+        source_url=data.source_url,
+    )
+    db.add(cal)
+    db.flush()
+    for st in data.stages:
+        db.add(
+            CropCalendarStage(calendar_id=cal.id, stage=st.stage, start_day=st.start_day, end_day=st.end_day)
+        )
+    for act in data.activities:
+        db.add(
+            CropCalendarActivity(
+                calendar_id=cal.id,
+                stage=act.stage,
+                title=act.title,
+                description=act.description,
+                day_offset=act.day_offset,
+                recurrence_days=act.recurrence_days,
+            )
+        )
+    record(
+        db,
+        "calendar.create",
+        actor_id=ctx.user.id,
+        entity_type="crop_calendar",
+        entity_id=cal.id,
+        meta=request_meta(request),
+    )
+    db.commit()
+    return CalendarOut(
+        id=cal.id,
+        crop_id=cal.crop_id,
+        variety_id=cal.variety_id,
+        state_id=cal.state_id,
+        season=cal.season,
+        anchor=cal.anchor,
+        name=cal.name,
+        source_title=cal.source_title,
+        source_url=cal.source_url,
+        version=cal.version,
+        is_active=cal.is_active,
+    )

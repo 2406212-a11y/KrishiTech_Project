@@ -44,11 +44,14 @@ def test_upgrade_check_downgrade_upgrade(scratch_db: str) -> None:
         assert c.execute(text("select count(*) from pg_proc where proname = 'set_updated_at'")).scalar() == 0
 
     command.upgrade(cfg, "head")
+    import app.models_registry  # noqa: F401
+    from app.core.models import TABLES_WITH_UPDATED_AT
+
     with eng.connect() as c:
         triggers = c.execute(
             text("select count(*) from pg_trigger where tgname like 'trg_%_updated_at'")
         ).scalar()
-    assert triggers == 8
+    assert triggers == len(TABLES_WITH_UPDATED_AT)
     eng.dispose()
 
 
