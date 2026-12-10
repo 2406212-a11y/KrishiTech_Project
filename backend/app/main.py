@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
 def _include_feature_routers(api: APIRouter) -> None:
     """Feature routers, registered as each phase lands."""
     from app.jobs.router import router as jobs_router
+    from app.modules.ai_news.router import router as ai_news_router
     from app.modules.crops.router import router as crops_router
     from app.modules.farms.router import router as farms_router
     from app.modules.identity.admin_router import router as identity_admin_router
@@ -91,6 +92,7 @@ def _include_feature_routers(api: APIRouter) -> None:
     api.include_router(procurement_router)
     api.include_router(market_router)
     api.include_router(weather_iot_router)
+    api.include_router(ai_news_router)
     api.include_router(jobs_router)
 
 

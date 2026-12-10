@@ -48,7 +48,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/farmer/offers", label: "Offers", icon: Handshake, ready: true },
     { href: "/farmer/harvest", label: "Harvest & lots", icon: Package, ready: true },
     { href: "/farmer/orders", label: "Orders", icon: Truck, ready: true },
-    { href: "/farmer/assistant", label: "Assistant", icon: Bot },
+    { href: "/farmer/assistant", label: "Assistant", icon: Bot, ready: true },
     { href: "/farmer/profile", label: "Profile", icon: User, ready: true },
   ],
   buyer: [
@@ -58,7 +58,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/buyer/offers", label: "Enquiries & offers", icon: Handshake, ready: true },
     { href: "/buyer/orders", label: "Orders", icon: Truck, ready: true },
     { href: "/buyer/prices", label: "Price benchmarks", icon: BarChart3, ready: true },
-    { href: "/buyer/assistant", label: "Assistant", icon: Bot },
+    { href: "/buyer/assistant", label: "Assistant", icon: Bot, ready: true },
     { href: "/buyer/profile", label: "Business profile", icon: Building2, ready: true },
   ],
   admin: [
