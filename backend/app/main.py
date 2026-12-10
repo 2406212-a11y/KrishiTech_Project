@@ -81,6 +81,7 @@ def _include_feature_routers(api: APIRouter) -> None:
     from app.modules.procurement.router import router as procurement_router
     from app.modules.reference.router import router as reference_router
     from app.modules.weather_iot.router import router as weather_iot_router
+    from app.modules.whatsapp.router import router as whatsapp_router
 
     api.include_router(identity_router)
     api.include_router(identity_admin_router)
@@ -93,6 +94,7 @@ def _include_feature_routers(api: APIRouter) -> None:
     api.include_router(market_router)
     api.include_router(weather_iot_router)
     api.include_router(ai_news_router)
+    api.include_router(whatsapp_router)
     api.include_router(jobs_router)
 
 
