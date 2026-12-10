@@ -67,7 +67,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/verification", label: "Buyer verification", icon: ShieldCheck, ready: true },
     { href: "/admin/catalogue", label: "Crops & lifecycle", icon: Wheat, ready: true },
     { href: "/admin/market-data", label: "Imports & sync", icon: BarChart3, ready: true },
-    { href: "/admin/audit", label: "Audit log", icon: ScrollText },
+    { href: "/admin/audit", label: "Audit log", icon: ScrollText, ready: true },
   ],
 };
 

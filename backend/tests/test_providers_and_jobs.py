@@ -88,9 +88,7 @@ def test_cleanup_expires_old_reset_tokens(client: TestClient, db: Session) -> No
     assert db.scalar(select(PasswordResetToken.revoked_at)) is not None
 
 
-def test_job_concurrency_uses_advisory_lock(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_job_concurrency_uses_advisory_lock(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     import threading
 
     from app.core.config import get_settings

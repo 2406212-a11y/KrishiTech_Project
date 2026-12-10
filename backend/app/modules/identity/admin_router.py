@@ -22,6 +22,7 @@ from app.modules.identity.schemas import (
     ResetLinkOut,
 )
 from app.modules.platform.audit import record
+from app.modules.platform.models import AuditLog
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 admin_only = require_role("admin")
@@ -167,3 +168,25 @@ def revoke_invite(
 ) -> Response:
     service.revoke_invite(db, ctx.user, invite_id, request_meta(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    limit: int = Query(default=100, ge=1, le=200),
+    _: AuthContext = Depends(admin_only),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit))
+    return [
+        {
+            "id": a.id,
+            "action": a.action,
+            "actor_type": a.actor_type,
+            "actor_user_id": str(a.actor_user_id) if a.actor_user_id else None,
+            "entity_type": a.entity_type,
+            "entity_id": a.entity_id,
+            "changes": a.changes,
+            "created_at": a.created_at.isoformat(),
+        }
+        for a in rows
+    ]
