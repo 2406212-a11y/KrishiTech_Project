@@ -66,18 +66,23 @@ export default function FarmerCropsPage() {
       setFarms(f);
       setCrops(cr);
       setAreaUnits(u.filter((x) => x.confirmed));
-      if (f.length > 0 && f[0].plots.length > 0 && !plotId) setPlotId(f[0].plots[0].id);
-      if (cr.length > 0 && cropId === "") {
-        setCropId(cr[0].id);
-        setLifecycleType(cr[0].default_lifecycle_type);
+      const allPlots = f.flatMap((farm) => farm.plots);
+      if (allPlots.length > 0) setPlotId((prev) => prev || allPlots[0].id);
+      if (cr.length > 0) {
+        setCropId((prev) => {
+          if (prev !== "") return prev;
+          setLifecycleType(cr[0].default_lifecycle_type);
+          return cr[0].id;
+        });
       }
-      if (u.length > 0 && areaUnitId === "") {
-        setAreaUnitId((u.find((x) => x.code === "ACRE") ?? u[0]).id);
+      if (u.length > 0) {
+        const acre = u.find((x) => x.code === "ACRE") ?? u[0];
+        setAreaUnitId((prev) => (prev === "" ? acre.id : prev));
       }
     } catch {
       toast.error("Could not load crop cycles.");
     }
-  }, [areaUnitId, cropId, plotId]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -133,6 +138,7 @@ export default function FarmerCropsPage() {
                 onChange={(e) => setPlotId(e.target.value)}
                 required
               >
+                <option value="">Choose plot</option>
                 {farms.flatMap((f) =>
                   f.plots.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -141,6 +147,15 @@ export default function FarmerCropsPage() {
                   )),
                 )}
               </select>
+              {farms.every((f) => f.plots.length === 0) && (
+                <p className="mt-1 text-xs text-amber-700">
+                  No plots found.{" "}
+                  <Link href="/farmer/farms" className="font-semibold underline">
+                    Add a farm &amp; plot first
+                  </Link>
+                  .
+                </p>
+              )}
             </div>
             <div>
               <Label>Crop</Label>

@@ -75,17 +75,17 @@ export default function FarmerFarmsPage() {
       const [f, u] = await Promise.all([api<Farm[]>("/farms"), api<UnitRef[]>("/ref/units?kind=area")]);
       setFarms(f);
       setAreaUnits(u.filter((x) => x.confirmed));
-      if (u.length > 0 && areaUnitId === "") {
+      if (u.length > 0) {
         const acre = u.find((x) => x.code === "ACRE") ?? u[0];
-        setAreaUnitId(acre.id);
-        setPlotUnitId(acre.id);
+        setAreaUnitId((prev) => (prev === "" ? acre.id : prev));
+        setPlotUnitId((prev) => (prev === "" ? acre.id : prev));
       }
     } catch {
       toast.error("Could not load farms.");
     } finally {
       setLoading(false);
     }
-  }, [areaUnitId]);
+  }, []);
 
   useEffect(() => {
     void load();
