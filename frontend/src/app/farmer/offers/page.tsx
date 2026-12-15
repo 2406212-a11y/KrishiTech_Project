@@ -63,15 +63,17 @@ export default function FarmerOffersPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone="neutral">{o.status}</Badge>
-                {o.awaiting_party === "farmer" && (
-                  <>
-                    <Button size="sm" disabled={responding} onClick={() => act(o, "accept")}>Accept and create order</Button>
-                    <Button size="sm" disabled={responding} variant="secondary" onClick={() => act(o, "reject")}>Reject</Button>
-                  </>
-                )}
               </div>
             </div>
-            <OfferTerms key={o.current_round} offer={o} canRespond={o.awaiting_party === "farmer"} reload={load} />
+            {o.awaiting_party && (
+              <p className="text-sm font-medium">{o.awaiting_party === "farmer"
+                ? "Your turn to respond" : "Waiting for the buyer to respond"}</p>
+            )}
+            <OfferTerms key={o.current_round} offer={o} canRespond={o.awaiting_party === "farmer"} reload={load}
+              actions={<>
+                <Button disabled={responding} onClick={() => act(o, "accept")}>Accept and create order</Button>
+                <Button disabled={responding} variant="ghost" onClick={() => act(o, "reject")}>Reject</Button>
+              </>} />
             {o.order_id && <Link className="mt-2 inline-block text-sm underline" href={`/farmer/orders#${o.order_id}`}>View order</Link>}
           </Card>
           );

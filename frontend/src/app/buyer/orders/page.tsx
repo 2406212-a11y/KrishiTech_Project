@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
-import { OrderPickup, type PickupOrder } from "@/components/kt/order-pickup";
+import { OrderPickup, OrderSummary, type PickupOrder } from "@/components/kt/order-pickup";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
@@ -35,13 +35,14 @@ export default function BuyerOrdersPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-mono text-xs text-charcoal-500">{o.order_number}</p>
-                <CardTitle>{o.crop_name} · {o.agreed_quantity} {o.unit_code} (INR {o.agreed_total})</CardTitle>
-                <p className="text-sm text-charcoal-600">Farmer: {o.farmer_name} · Allocated: {o.allocated_quantity} {o.unit_code}</p>
+                <CardTitle>{o.crop_name}</CardTitle>
+                <p className="text-sm text-charcoal-600">Farmer: {o.farmer_name} · Agreed total INR {o.agreed_total}</p>
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone="success">{o.status.replace(/_/g, " ")}</Badge>
               </div>
             </div>
+            <OrderSummary order={o} role="buyer" />
             <OrderPickup order={o} role="buyer" reload={load} />
           </Card>
         ))}

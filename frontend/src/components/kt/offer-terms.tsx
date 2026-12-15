@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ type Terms = {
   delivery_to: string;
   delivery_terms: string | null;
   quality_terms: string | null;
+  message: string | null;
 };
 
 export type OfferTermsData = Terms & {
@@ -31,20 +32,34 @@ export function latestTerms(offer: OfferTermsData) {
   return offer.counter_offers.find((counter) => counter.round_no === offer.current_round) ?? offer;
 }
 
-export function OfferTerms({ offer, canRespond, reload }: {
+export function OfferTerms({ offer, canRespond, reload, actions }: {
   offer: OfferTermsData;
   canRespond: boolean;
   reload: () => void;
+  actions: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const terms = latestTerms(offer);
+  const previous = offer.current_round > 0
+    ? offer.counter_offers.find((counter) => counter.round_no === offer.current_round - 1) ?? offer
+    : null;
 
   return (
     <div className="mt-3 grid gap-2 text-sm">
       <p>Pickup or delivery: {terms.delivery_from} to {terms.delivery_to}</p>
       {terms.delivery_terms && <p className="break-words">{terms.delivery_terms}</p>}
       {terms.quality_terms && <p>Quality: {terms.quality_terms}</p>}
+      {terms.message && <p className="break-words">Message: {terms.message}</p>}
+      {previous && (
+        <details>
+          <summary className="cursor-pointer">Previous proposal</summary>
+          <p>{previous.quantity} {previous.unit_code} · INR {previous.price_per_unit}/{previous.price_unit_code}</p>
+          <p>{previous.delivery_from} to {previous.delivery_to}</p>
+          {previous.delivery_terms && <p className="break-words">{previous.delivery_terms}</p>}
+          {previous.quality_terms && <p>Quality: {previous.quality_terms}</p>}
+        </details>
+      )}
       {canRespond && (editing ? (
         <form className="grid max-w-lg gap-2" onSubmit={async (event) => {
           event.preventDefault();
@@ -56,6 +71,7 @@ export function OfferTerms({ offer, canRespond, reload }: {
               price_per_unit: fields.get("price"), price_unit_id: terms.price_unit_id,
               delivery_from: fields.get("from"), delivery_to: fields.get("to"),
               delivery_terms: fields.get("terms"), quality_terms: fields.get("quality"),
+              message: String(fields.get("message")).trim() || undefined,
             } });
             setEditing(false);
             reload();
@@ -72,12 +88,18 @@ export function OfferTerms({ offer, canRespond, reload }: {
           <label>Pickup by<Input type="date" name="to" defaultValue={terms.delivery_to} required /></label>
           <label>Pickup terms<Input name="terms" defaultValue={terms.delivery_terms ?? ""} maxLength={500} required /></label>
           <label>Quality expectations (optional)<Input name="quality" defaultValue={terms.quality_terms ?? ""} maxLength={500} /></label>
+          <label>Reason for counteroffer (optional)<Input name="message" maxLength={1000} /></label>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={saving}>Send counteroffer</Button>
             <Button type="button" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
           </div>
         </form>
-      ) : <Button variant="secondary" className="w-fit" onClick={() => setEditing(true)}>Counteroffer</Button>)}
+      ) : (
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
+          {actions}
+          <Button variant="secondary" onClick={() => setEditing(true)}>Counteroffer</Button>
+        </div>
+      ))}
     </div>
   );
 }

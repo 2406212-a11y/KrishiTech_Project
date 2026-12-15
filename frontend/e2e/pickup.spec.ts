@@ -100,25 +100,30 @@ test("farmer and buyer agree, revise a short harvest and record a short receipt"
     await farmer.getByLabel("Quantity in KG").fill("230");
     await farmer.getByRole("button", { name: "Allocate lot" }).click();
     await expect(farmer.getByText("partially allocated", { exact: true })).toBeVisible();
+    await expect(farmer.getByText(/Allocate the remaining 20 KG/)).toBeVisible();
     await farmer.getByRole("button", { name: "Request a change" }).click();
     await farmer.getByLabel("New total (KG)").fill("230");
     await farmer.getByLabel("Reason", { exact: true }).fill("Harvest was smaller than expected");
     await farmer.getByRole("button", { name: "Send request" }).click();
     await expect(farmer.getByText(/Your proposal/)).toBeVisible();
+    await expect(farmer.getByText("Waiting for the buyer to respond to your proposed change.")).toBeVisible();
 
     await buyer.goto("/buyer/orders");
+    await expect(buyer.getByText(/Accept or reject the farmer’s proposed change/)).toBeVisible();
     await buyer.getByRole("button", { name: "Accept change" }).click();
     await expect(buyer.getByText(/Removed from the agreement: 20/)).toBeVisible();
     await farmer.reload();
     await farmer.getByRole("button", { name: "Mark ready for pickup" }).click();
     await farmer.getByRole("button", { name: "Record handover" }).click();
-    await expect(farmer.getByText(/Handed over: 230/)).toBeVisible();
+    await expect(farmer.getByText("Handed over", { exact: true }).locator("..")).toContainText("230");
 
     await buyer.reload();
+    await buyer.getByRole("button", { name: /Use full handover/ }).click();
+    await expect(buyer.getByLabel("Accepted quantity (KG)")).toHaveValue(/230(?:\.0+)?/);
     await buyer.getByLabel("Accepted quantity (KG)").fill("225");
     await buyer.getByLabel("Reason for receiving less").fill("5 kg rejected during grading");
     await buyer.getByRole("button", { name: "Record receipt" }).click();
-    await expect(buyer.getByText(/Accepted by buyer: 225.* of 230/)).toBeVisible();
+    await expect(buyer.getByText("Accepted by buyer", { exact: true }).locator("..")).toContainText("225");
     await buyer.getByRole("button", { name: "Complete order" }).click();
     await expect(buyer.getByText("completed", { exact: true })).toBeVisible();
     await farmer.reload();
