@@ -1,39 +1,41 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
+import { OrderPickup, type PickupOrder } from "@/components/kt/order-pickup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 
-type OrderItem = {
+type OrderItem = PickupOrder & {
   id: string;
   order_number: string;
   buyer_name: string;
   crop_name: string;
-  agreed_quantity: string;
-  allocated_quantity: string;
-  unit_code: string;
+  crop_id: number;
+  crop_cycle_id: string | null;
   agreed_total: string;
-  status: string;
+  allocations: { id: string; lot_id: string; quantity: string; status: string }[];
 };
-type LotItem = { id: string; lot_code: string; crop_name: string; available_quantity: string; unit_code: string };
+type LotItem = { id: string; crop_id: number; lot_code: string; available_quantity: string; unit_code: string };
 
 export default function FarmerOrdersPage() {
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [lots, setLots] = useState<LotItem[]>([]);
   const [allocLot, setAllocLot] = useState<Record<string, string>>({});
   const [allocQty, setAllocQty] = useState<Record<string, string>>({});
+  const [busyOrder, setBusyOrder] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [o, l] = await Promise.all([api<OrderItem[]>("/orders"), api<LotItem[]>("/produce-lots")]);
       setOrders(o);
-      setLots(l.filter((x) => Number(x.available_quantity) > 0));
+      setLots(l);
     } catch {
       toast.error("Could not load orders.");
     }
@@ -43,29 +45,35 @@ export default function FarmerOrdersPage() {
     void load();
   }, [load]);
 
-  async function allocate(orderId: string) {
-    const lotId = allocLot[orderId] || lots[0]?.id;
+  async function allocate(orderId: string, lotId: string) {
     const qty = allocQty[orderId];
     if (!lotId || !qty) {
       toast.error("Select a lot and enter quantity.");
       return;
     }
+    setBusyOrder(orderId);
     try {
-      await api(`/orders/${orderId}/allocations`, { method: "POST", json: { lot_id: lotId, quantity: Number(qty) } });
+      await api(`/orders/${orderId}/allocations`, { method: "POST", json: { lot_id: lotId, quantity: qty } });
+      setAllocQty((previous) => ({ ...previous, [orderId]: "" }));
       toast.success("Lot allocated.");
       await load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not allocate lot.");
+    } finally {
+      setBusyOrder(null);
     }
   }
 
-  async function updateStatus(orderId: string, status: string) {
+  async function updateOrder(orderId: string, path: string, status?: string) {
+    setBusyOrder(orderId);
     try {
-      await api(`/orders/${orderId}/status`, { method: "POST", json: { status } });
-      toast.success("Order status updated.");
+      await api(path, { method: "POST", json: status ? { status } : undefined });
+      toast.success("Order updated.");
       await load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not update order.");
+    } finally {
+      setBusyOrder(null);
     }
   }
 
@@ -73,8 +81,12 @@ export default function FarmerOrdersPage() {
     <>
       <PageHeader title="Orders & fulfilment" eyebrow="Procurement orders" />
       <div className="grid gap-4">
-        {orders.map((o) => (
-          <Card key={o.id}>
+        {orders.map((o) => {
+          const eligibleLots = lots.filter((lot) => lot.crop_id === o.crop_id && Number(lot.available_quantity) > 0);
+          const selectedLot = eligibleLots.find((lot) => lot.id === allocLot[o.id]) ?? eligibleLots[0];
+          const needsLots = o.status === "confirmed" || o.status === "partially_allocated";
+          return (
+          <Card key={o.id} id={o.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-mono text-xs text-charcoal-500">{o.order_number}</p>
@@ -83,37 +95,59 @@ export default function FarmerOrdersPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone="success">{o.status.replace(/_/g, " ")}</Badge>
-                {o.status === "allocated" && <Button size="sm" onClick={() => updateStatus(o.id, "ready_for_pickup")}>Ready for pickup</Button>}
-                {o.status === "ready_for_pickup" && <Button size="sm" onClick={() => updateStatus(o.id, "in_transit")}>Mark dispatched</Button>}
+                {o.status === "allocated" && <Button size="sm" disabled={busyOrder !== null} onClick={() => updateOrder(o.id, `/orders/${o.id}/status`, "ready_for_pickup")}>Mark ready for pickup</Button>}
+                {o.status === "ready_for_pickup" && <Button size="sm" disabled={busyOrder !== null} onClick={() => updateOrder(o.id, `/orders/${o.id}/status`, "in_transit")}>Record handover</Button>}
               </div>
             </div>
-            {(o.status === "confirmed" || o.status === "partially_allocated") && lots.length > 0 && (
+            {needsLots && selectedLot && (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
                 <select
                   className="h-9 rounded-lg border border-border-strong bg-white px-2 text-sm"
-                  value={allocLot[o.id] ?? lots[0]?.id ?? ""}
+                  aria-label="Harvest lot"
+                  value={selectedLot.id}
                   onChange={(e) => setAllocLot((p) => ({ ...p, [o.id]: e.target.value }))}
                 >
-                  {lots.map((l) => (
+                  {eligibleLots.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.lot_code} ({l.crop_name} · {l.available_quantity} {l.unit_code})
+                      {l.lot_code} ({l.available_quantity} {l.unit_code} available)
                     </option>
                   ))}
                 </select>
                 <Input
                   type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="Qty"
+                  step="0.001"
+                  min="0.001"
+                  aria-label={`Quantity in ${selectedLot.unit_code}`}
+                  placeholder={selectedLot.unit_code}
                   className="h-9 w-28"
                   value={allocQty[o.id] ?? ""}
                   onChange={(e) => setAllocQty((p) => ({ ...p, [o.id]: e.target.value }))}
                 />
-                <Button size="sm" variant="secondary" onClick={() => allocate(o.id)}>Allocate lot</Button>
+                <Button size="sm" variant="secondary" disabled={busyOrder !== null || !(Number(allocQty[o.id]) > 0)}
+                  onClick={() => allocate(o.id, selectedLot.id)}>Allocate lot</Button>
               </div>
             )}
+            {o.allocations.filter((allocation) => allocation.status === "reserved").map((allocation) => {
+              const lot = lots.find((item) => item.id === allocation.lot_id);
+              return (
+                <div key={allocation.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                  <span>{lot?.lot_code ?? "Reserved lot"} · {allocation.quantity} {lot?.unit_code}</span>
+                  <Button size="sm" variant="ghost" disabled={busyOrder !== null}
+                    onClick={() => updateOrder(o.id, `/allocations/${allocation.id}/release`)}>Release lot</Button>
+                </div>
+              );
+            })}
+            {needsLots && !selectedLot && (
+              <p className="mt-3 text-sm">No available harvest lot for this crop.{" "}
+                <Link className="underline" href={o.crop_cycle_id ? `/farmer/crops/${o.crop_cycle_id}` : "/farmer/crops"}>
+                  Record a harvest
+                </Link>
+              </p>
+            )}
+            <OrderPickup order={o} role="farmer" reload={load} />
           </Card>
-        ))}
+          );
+        })}
       </div>
     </>
   );

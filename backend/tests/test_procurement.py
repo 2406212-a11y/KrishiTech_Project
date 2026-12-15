@@ -181,15 +181,21 @@ def test_full_procurement_workflow_and_allocation_rules(
             "delivery_from": str(date.today() + timedelta(days=15)),
             "delivery_to": str(date.today() + timedelta(days=25)),
             "message": "Grade A price",
+            "delivery_terms": "Buyer collects at the farm gate",
+            "quality_terms": "Grade A",
         },
     )
     assert co.status_code == 200 and co.json()["current_round"] == 1
 
     # Buyer accepts counter -> creates confirmed order
-    ord_res = buyer.post(f"/api/v1/offers/{offer_id}/accept", headers=csrf(buyer))
+    accept_url = f"/api/v1/offers/{offer_id}/accept"
+    assert buyer.post(f"{accept_url}?expected_round=0", headers=csrf(buyer)).status_code == 409
+    ord_res = buyer.post(f"{accept_url}?expected_round=1", headers=csrf(buyer))
     assert ord_res.status_code == 201
     order_id = ord_res.json()["id"]
     assert ord_res.json()["status"] == "confirmed"
+    assert ord_res.json()["delivery_terms"] == "Buyer collects at the farm gate"
+    assert ord_res.json()["grade_requirement"] == "Grade A"
     assert Decimal(ord_res.json()["agreed_total"]) == Decimal("11200.00")
 
     # 5. Harvest event recorded -> notifies buyer, leaves order status 'confirmed'
@@ -252,14 +258,22 @@ def test_full_procurement_workflow_and_allocation_rules(
         ).json()["status"]
         == "in_transit"
     )
-    assert (
-        buyer.post(
-            f"/api/v1/orders/{order_id}/status",
-            headers=csrf(buyer),
-            json={"status": "delivered", "received_quantity": "250"},
-        ).json()["status"]
-        == "delivered"
+    receipt_url = f"/api/v1/orders/{order_id}/status"
+    for invalid in ({}, {"received_quantity": "251"}, {"received_quantity": "225"}):
+        receipt = buyer.post(receipt_url, headers=csrf(buyer), json={"status": "delivered", **invalid})
+        assert receipt.status_code == 422
+    receipt = buyer.post(
+        receipt_url,
+        headers=csrf(buyer),
+        json={"status": "delivered", "received_quantity": "225", "reason": "25 kg rejected at pickup"},
     )
+    assert receipt.status_code == 200
+    assert receipt.json()["status"] == "delivered"
+    farmer_order = farmer.get(f"/api/v1/orders/{order_id}").json()
+    assert Decimal(farmer_order["agreed_quantity"]) == 250
+    assert Decimal(farmer_order["dispatched_quantity"]) == 250
+    assert Decimal(farmer_order["received_quantity"]) == 225
+    assert farmer_order["events"][-1]["note"] == "25 kg rejected at pickup"
     assert (
         buyer.post(
             f"/api/v1/orders/{order_id}/status", headers=csrf(buyer), json={"status": "completed"}
