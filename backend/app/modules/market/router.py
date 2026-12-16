@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import not_found
 from app.modules.identity.deps import AuthContext, ensure_owner, get_auth, request_meta, require_role
-from app.modules.market import service
+from app.modules.market import forecast_eval, service
 from app.modules.market.models import (
     Commodity,
     CropCommodityLink,
@@ -185,6 +185,21 @@ def price_series(
     if to_date:
         stmt = stmt.where(PriceObservation.reported_date <= to_date)
     return [_obs_out(o, db) for o in db.scalars(stmt)]
+
+
+@router.get("/prices/forecast-card")
+def price_forecast_card(
+    commodity: int,
+    market: int,
+    _: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return forecast_eval.build_pune_onion_forecast_card(
+        db,
+        market_id=market,
+        commodity_id=commodity,
+        forecast_date=forecast_eval.today_ist(),
+    )
 
 
 @router.get("/prices/compare")
