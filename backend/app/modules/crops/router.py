@@ -41,7 +41,7 @@ from app.modules.crops.schemas import (
 )
 from app.modules.farms.models import Farm, Plot
 from app.modules.identity.deps import AuthContext, ensure_owner, request_meta, require_role
-from app.modules.reference.models import Crop, Unit
+from app.modules.reference.models import Crop, District, State, Unit
 
 router = APIRouter(tags=["crops"])
 farmer_only = require_role("farmer")
@@ -49,6 +49,8 @@ farmer_only = require_role("farmer")
 
 def _cycle_out(c: CropCycle, db: Session) -> CropCycleOut:
     farm = db.get(Farm, c.farm_id)
+    state = db.get(State, farm.state_id) if farm else None
+    district = db.get(District, farm.district_id) if farm else None
     plot = db.get(Plot, c.plot_id)
     crop = db.get(Crop, c.crop_id)
     unit = db.get(Unit, c.area_unit_id)
@@ -57,6 +59,8 @@ def _cycle_out(c: CropCycle, db: Session) -> CropCycleOut:
         farmer_id=c.farmer_id,
         farm_id=c.farm_id,
         farm_name=farm.name if farm else "",
+        state_name=state.name if state else "",
+        district_name=district.name if district else "",
         plot_id=c.plot_id,
         plot_name=plot.name if plot else "",
         crop_id=c.crop_id,
@@ -68,6 +72,7 @@ def _cycle_out(c: CropCycle, db: Session) -> CropCycleOut:
         season=c.season,
         sowing_date=c.sowing_date,
         sowing_date_precision=c.sowing_date_precision,
+        transplanting_date=c.transplanting_date,
         plant_count=c.plant_count,
         current_season_label=c.current_season_label,
         establishment_method=c.establishment_method,
@@ -258,6 +263,7 @@ def get_cycle_detail(
         **base.model_dump(),
         updates=[_update_out(u) for u in updates],
         current_estimate=_estimate_out(est) if est else None,
+        harvest_suggestion=service.suggest_harvest_window(db, c),
         tasks=[_task_out(t, today) for t in tasks],
         harvest_events=[_event_out(ev, c.status, db) for ev in events],
     )

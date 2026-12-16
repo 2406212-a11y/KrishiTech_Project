@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
+import { HarvestWindowPlanner, type PlannerCycle } from "@/components/kt/harvest-window-planner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
 
 type UnitRef = { id: number; code: string; name: string; kind: string; confirmed: boolean };
-type CycleDetail = {
+type CycleDetail = PlannerCycle & {
   id: string;
   crop_name: string;
   farm_name: string;
@@ -150,6 +151,8 @@ export default function CropCycleDetailPage() {
           </div>
         }
       />
+
+      <HarvestWindowPlanner cycle={cycle} reload={load} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>

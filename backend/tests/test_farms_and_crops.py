@@ -345,3 +345,184 @@ def test_media_exif_strip_progress_tasks_and_dashboard(
     assert dash.status_code == 200
     assert dash.json()["active_cycles_count"] == 1
     assert dash.json()["overdue_tasks_count"] == 1
+
+
+def test_onion_harvest_window_suggestion_and_estimate_isolation(client: TestClient, db: Session) -> None:
+    from app.modules.identity.models import AppUser, BuyerProfile
+
+    mh = db.scalar(select(State).where(State.code == "MH"))
+    assert mh is not None
+    akola = db.scalar(select(District).where(District.state_id == mh.id, District.name == "Akola"))
+    other_dist = db.scalar(select(District).where(District.state_id == mh.id, District.name != "Akola"))
+    onion = db.scalar(select(Crop).where(Crop.name == "Onion"))
+    acre = db.scalar(select(Unit).where(Unit.code == "ACRE"))
+    kg = db.scalar(select(Unit).where(Unit.code == "KG"))
+    assert akola and other_dist and onion and acre and kg
+
+    register_farmer(client, phone="9876500091")
+    _, akola_plot = _create_farm_and_plot(client, mh.id, akola.id, acre.id)
+    _, other_plot = _create_farm_and_plot(client, mh.id, other_dist.id, acre.id)
+
+    # Create onion cycle in Akola kharif with sowing_date=2026-07-01 but no transplanting_date
+    cycle = client.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(client),
+        json={
+            "plot_id": akola_plot,
+            "crop_id": onion.id,
+            "variety_text": "Bhima Shubhra",
+            "season": "kharif",
+            "sowing_date": "2026-07-01",
+            "cultivated_area": "1.0",
+            "area_unit_id": acre.id,
+        },
+    ).json()
+    cycle_id = cycle["id"]
+
+    # Absent transplanting date -> no suggestion (sowing_date never substitutes)
+    detail = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+    assert detail["harvest_suggestion"]["available"] is False
+
+    # Future transplanting date -> 422
+    future = client.patch(
+        f"/api/v1/crop-cycles/{cycle_id}",
+        headers=csrf(client),
+        json={"transplanting_date": str(date.today() + timedelta(days=2))},
+    )
+    assert future.status_code == 422
+
+    # Valid transplanting date 2026-07-01 -> 2026-10-19 to 2026-10-24 with ICAR source
+    ok_patch = client.patch(
+        f"/api/v1/crop-cycles/{cycle_id}",
+        headers=csrf(client),
+        json={"transplanting_date": "2026-07-01"},
+    )
+    assert ok_patch.status_code == 200
+    detail = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+    sug = detail["harvest_suggestion"]
+    assert sug["available"] is True
+    assert sug["window_start"] == "2026-10-19"
+    assert sug["window_end"] == "2026-10-24"
+    assert sug["transplanting_date"] == "2026-07-01"
+    assert sug["source_url"] == "https://www.icar.gov.in/en/node/2135"
+    assert detail["current_estimate"] is None  # suggestion does not auto-save
+
+    # Different farmer cannot view or edit suggestion inputs or estimate
+    other_farmer = TestClient(client.app, base_url="http://testserver")
+    register_farmer(other_farmer, phone="9876500092")
+    assert other_farmer.get(f"/api/v1/crop-cycles/{cycle_id}").status_code == 404
+    assert (
+        other_farmer.patch(
+            f"/api/v1/crop-cycles/{cycle_id}",
+            headers=csrf(other_farmer),
+            json={"variety_text": "Other"},
+        ).status_code
+        == 404
+    )
+    assert (
+        other_farmer.post(
+            f"/api/v1/crop-cycles/{cycle_id}/harvest-estimates",
+            headers=csrf(other_farmer),
+            json={"window_start": "2026-10-20", "window_end": "2026-10-25"},
+        ).status_code
+        == 404
+    )
+
+    # Farmer saves edited estimate, publishes availability, and accepts an order
+    est = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/harvest-estimates",
+        headers=csrf(client),
+        json={"window_start": "2026-10-20", "window_end": "2026-10-26", "used_suggestion": True},
+    )
+    assert est.status_code == 201
+    avail = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/availability",
+        headers=csrf(client),
+        json={
+            "expected_from": "2026-10-20",
+            "expected_to": "2026-10-26",
+            "quantity_estimate": "500",
+            "quantity_unit_id": kg.id,
+            "publish": True,
+        },
+    )
+    assert avail.status_code == 201
+    avail_id = avail.json()["id"]
+
+    buyer = TestClient(client.app, base_url="http://testserver")
+    register_buyer(buyer, email="onion-buyer@example.com")
+    u = db.scalar(select(AppUser).where(AppUser.email == "onion-buyer@example.com"))
+    assert u is not None
+    bp = db.scalar(select(BuyerProfile).where(BuyerProfile.user_id == u.id))
+    assert bp is not None
+    bp.verification_status = "verified"
+    db.commit()
+
+    offer_id = buyer.post(
+        "/api/v1/offers",
+        headers=csrf(buyer),
+        json={
+            "availability_id": avail_id,
+            "crop_id": onion.id,
+            "quantity": "300",
+            "unit_id": kg.id,
+            "price_per_unit": "22",
+            "price_unit_id": kg.id,
+            "delivery_from": "2026-10-21",
+            "delivery_to": "2026-10-26",
+        },
+    ).json()["id"]
+    order_id = client.post(f"/api/v1/offers/{offer_id}/accept", headers=csrf(client)).json()["id"]
+
+    # Changing transplanting_date refreshes suggestion but leaves saved estimate, availability,
+    # and order untouched.
+    assert (
+        client.patch(
+            f"/api/v1/crop-cycles/{cycle_id}",
+            headers=csrf(client),
+            json={"transplanting_date": "2026-07-05"},
+        ).status_code
+        == 200
+    )
+    reloaded = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+    assert reloaded["harvest_suggestion"]["window_start"] == "2026-10-23"
+    assert reloaded["current_estimate"]["window_start"] == "2026-10-20"
+    assert reloaded["current_estimate"]["window_end"] == "2026-10-26"
+    mine_avail = next(a for a in client.get("/api/v1/availability/mine").json() if a["id"] == avail_id)
+    assert mine_avail["expected_from"] == "2026-10-20"
+    assert mine_avail["expected_to"] == "2026-10-26"
+    order = client.get(f"/api/v1/orders/{order_id}").json()
+    assert order["delivery_from"] == "2026-10-21"
+    assert order["delivery_to"] == "2026-10-26"
+
+    # Unknown variety, wrong season, and wrong district produce no suggestion and allow manual estimate
+    for patch in (
+        {"variety_text": "Bhima Super"},
+        {"variety_text": "Bhima Shubhra", "season": "rabi"},
+    ):
+        client.patch(f"/api/v1/crop-cycles/{cycle_id}", headers=csrf(client), json=patch)
+        res = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+        assert res["harvest_suggestion"]["available"] is False
+
+    wrong_dist_cycle = client.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(client),
+        json={
+            "plot_id": other_plot,
+            "crop_id": onion.id,
+            "variety_text": "Bhima Shubhra",
+            "season": "kharif",
+            "sowing_date": "2026-06-15",
+            "transplanting_date": "2026-07-01",
+            "cultivated_area": "1.0",
+            "area_unit_id": acre.id,
+        },
+    ).json()["id"]
+    res_other = client.get(f"/api/v1/crop-cycles/{wrong_dist_cycle}").json()
+    assert res_other["harvest_suggestion"]["available"] is False
+    manual = client.post(
+        f"/api/v1/crop-cycles/{wrong_dist_cycle}/harvest-estimates",
+        headers=csrf(client),
+        json={"window_start": "2026-11-01", "window_end": "2026-11-07"},
+    )
+    assert manual.status_code == 201

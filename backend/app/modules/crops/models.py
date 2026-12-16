@@ -113,6 +113,7 @@ class CropCycle(Base):
     season: Mapped[str] = mapped_column(Text, nullable=False, server_default="other")
     sowing_date: Mapped[date] = mapped_column(Date, nullable=False)
     sowing_date_precision: Mapped[str] = mapped_column(Text, nullable=False, server_default="day")
+    transplanting_date: Mapped[date | None] = mapped_column(Date)
     plant_count: Mapped[int | None] = mapped_column(Integer)
     current_season_label: Mapped[str | None] = mapped_column(Text)
     establishment_method: Mapped[str] = mapped_column(Text, nullable=False, server_default="direct_sowing")

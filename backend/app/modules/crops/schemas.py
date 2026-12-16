@@ -44,6 +44,7 @@ class CropCycleCreate(BaseModel):
     season: CycleSeason = "other"
     sowing_date: date
     sowing_date_precision: SowingPrecision = "day"
+    transplanting_date: date | None = None
     plant_count: int | None = Field(default=None, gt=0)
     current_season_label: str | None = Field(default=None, max_length=40)
     establishment_method: EstablishmentMethod = "direct_sowing"
@@ -61,6 +62,8 @@ class CropCyclePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     variety_id: int | None = None
     variety_text: str | None = Field(default=None, max_length=120)
+    season: CycleSeason | None = None
+    transplanting_date: date | None = None
     plant_count: int | None = Field(default=None, gt=0)
     cultivation_method: CultivationMethod | None = None
     expected_duration_days: int | None = Field(default=None, gt=0, le=3650)
@@ -81,6 +84,8 @@ class CropCycleOut(BaseModel):
     farmer_id: uuid.UUID
     farm_id: uuid.UUID
     farm_name: str
+    state_name: str = ""
+    district_name: str = ""
     plot_id: uuid.UUID
     plot_name: str
     crop_id: int
@@ -92,6 +97,7 @@ class CropCycleOut(BaseModel):
     season: str
     sowing_date: date
     sowing_date_precision: str
+    transplanting_date: date | None = None
     plant_count: int | None
     current_season_label: str | None
     establishment_method: str
@@ -158,6 +164,23 @@ class HarvestEstimateIn(BaseModel):
     quantity_low: Decimal | None = Field(default=None, ge=0)
     quantity_high: Decimal | None = Field(default=None, ge=0)
     unit_id: int | None = None
+    used_suggestion: bool = False
+
+
+class HarvestWindowSuggestionOut(BaseModel):
+    available: bool
+    window_start: date | None = None
+    window_end: date | None = None
+    transplanting_date: date | None = None
+    matched_variety: str | None = None
+    matched_season: str | None = None
+    matched_location: str | None = None
+    days_min: int | None = None
+    days_max: int | None = None
+    source_label: str | None = None
+    source_url: str | None = None
+    note: str | None = None
+    reason_unavailable: str | None = None
 
 
 class HarvestEstimateOut(BaseModel):
@@ -294,6 +317,7 @@ class CropTaskOut(BaseModel):
 class CropCycleDetailOut(CropCycleOut):
     updates: list[ProgressUpdateOut]
     current_estimate: HarvestEstimateOut | None
+    harvest_suggestion: HarvestWindowSuggestionOut
     tasks: list[CropTaskOut]
     harvest_events: list[HarvestEventOut]
 

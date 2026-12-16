@@ -29,9 +29,10 @@ from app.modules.crops.schemas import (
     CycleStatusTransitionIn,
     HarvestEstimateIn,
     HarvestEventIn,
+    HarvestWindowSuggestionOut,
     ProgressUpdateIn,
 )
-from app.modules.farms.models import Plot
+from app.modules.farms.models import Farm, Plot
 from app.modules.farms.service import normalise_area_ha
 from app.modules.identity.deps import AuthContext, ensure_owner
 from app.modules.media.models import MediaAsset
@@ -42,6 +43,8 @@ from app.modules.reference.models import (
     CropCalendarActivity,
     CropCalendarStage,
     CropVariety,
+    District,
+    State,
     Unit,
 )
 
@@ -145,6 +148,20 @@ def _generate_calendar_tasks(db: Session, cycle: CropCycle, cal: CropCalendar) -
         )
 
 
+def _validate_transplanting_date(transplanting_date: date | None) -> None:
+    if transplanting_date is not None and transplanting_date > today_ist():
+        raise AppError(
+            422,
+            "future_transplanting_date",
+            "Transplanting date cannot be in the future.",
+            {
+                "fields": [
+                    {"field": "transplanting_date", "message": "Transplanting date cannot be in the future."}
+                ]
+            },
+        )
+
+
 def create_crop_cycle(db: Session, ctx: AuthContext, data: CropCycleCreate, meta: RequestMeta) -> CropCycle:
     plot = db.get(Plot, data.plot_id)
     if plot is None or plot.archived_at is not None:
@@ -169,6 +186,7 @@ def create_crop_cycle(db: Session, ctx: AuthContext, data: CropCycleCreate, meta
         if variety is None or variety.crop_id != crop.id:
             raise AppError(422, "invalid_variety", "Selected variety does not belong to this crop.")
 
+    _validate_transplanting_date(data.transplanting_date)
     area_ha, _ = normalise_area_ha(db, data.cultivated_area, data.area_unit_id)
     if area_ha > plot.area_ha:
         raise AppError(
@@ -217,6 +235,7 @@ def create_crop_cycle(db: Session, ctx: AuthContext, data: CropCycleCreate, meta
         season="perennial" if lifecycle == "perennial" and data.season == "other" else data.season,
         sowing_date=data.sowing_date,
         sowing_date_precision=data.sowing_date_precision,
+        transplanting_date=data.transplanting_date,
         plant_count=data.plant_count,
         current_season_label=season_label,
         establishment_method=data.establishment_method,
@@ -307,9 +326,16 @@ def update_crop_cycle(
 ) -> CropCycle:
     cycle = get_crop_cycle(db, ctx, cycle_id)
     ensure_owner(cycle.farmer_id, ctx, admin_can_read=False)
+    if "transplanting_date" in data.model_fields_set:
+        _validate_transplanting_date(data.transplanting_date)
+        cycle.transplanting_date = data.transplanting_date
+    if "variety_text" in data.model_fields_set:
+        cleaned = (data.variety_text or "").strip()
+        cycle.variety_text = cleaned or None
+    if data.season is not None:
+        cycle.season = data.season
     for field in (
         "variety_id",
-        "variety_text",
         "plant_count",
         "cultivation_method",
         "expected_duration_days",
@@ -325,6 +351,59 @@ def update_crop_cycle(
     )
     db.commit()
     return cycle
+
+
+def suggest_harvest_window(db: Session, cycle: CropCycle) -> HarvestWindowSuggestionOut:
+    """Return a sourced harvest-window suggestion when a reviewed rule matches."""
+    if cycle.transplanting_date is None:
+        return HarvestWindowSuggestionOut(
+            available=False,
+            reason_unavailable="Enter a transplanting date to check for a harvest-window suggestion.",
+        )
+
+    crop = db.get(Crop, cycle.crop_id)
+    farm = db.get(Farm, cycle.farm_id)
+    state = db.get(State, farm.state_id) if farm else None
+    district = db.get(District, farm.district_id) if farm else None
+    variety = db.get(CropVariety, cycle.variety_id) if cycle.variety_id is not None else None
+    variety_name = variety.name if variety is not None else cycle.variety_text
+    normalized_variety = " ".join((variety_name or "").strip().lower().split())
+
+    eligible = (
+        crop is not None
+        and crop.name.strip().lower() == "onion"
+        and state is not None
+        and state.name.strip().lower() == "maharashtra"
+        and district is not None
+        and district.name.strip().lower() == "akola"
+        and cycle.season == "kharif"
+        and normalized_variety == "bhima shubhra"
+    )
+    if not eligible:
+        return HarvestWindowSuggestionOut(
+            available=False,
+            reason_unavailable=(
+                "No reviewed harvest-window rule matches this crop, variety, district, and season."
+            ),
+        )
+
+    return HarvestWindowSuggestionOut(
+        available=True,
+        window_start=cycle.transplanting_date + timedelta(days=110),
+        window_end=cycle.transplanting_date + timedelta(days=115),
+        transplanting_date=cycle.transplanting_date,
+        matched_variety="Bhima Shubhra",
+        matched_season="kharif",
+        matched_location="Akola, Maharashtra",
+        days_min=110,
+        days_max=115,
+        source_label="ICAR - Bhima Shubhra white onion (Kharif, Akola)",
+        source_url="https://www.icar.gov.in/en/node/2135",
+        note=(
+            "Estimate based on 110-115 calendar days after transplanting. "
+            "Confirm bulb maturity in the field before harvesting."
+        ),
+    )
 
 
 def transition_cycle_status(
@@ -478,7 +557,7 @@ def add_harvest_estimate(
         quantity_low=data.quantity_low,
         quantity_high=data.quantity_high,
         unit_id=data.unit_id,
-        basis={"entered_by": "farmer"},
+        basis={"entered_by": "farmer", "from_suggestion": data.used_suggestion},
         created_by=ctx.user.id,
         is_current=True,
     )
