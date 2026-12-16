@@ -8,7 +8,9 @@ seed-reference  idempotent reference data from seeds/*.json
 from __future__ import annotations
 
 import getpass
+import json
 import os
+from pathlib import Path
 
 import typer
 
@@ -16,6 +18,11 @@ import app.models_registry  # noqa: F401
 from app.core.db import get_sessionmaker
 from app.core.errors import AppError
 from app.modules.identity import service
+from app.modules.market.dry_run import (
+    DryRunError,
+    dry_run_pune_onion_csv,
+    format_dry_run_summary,
+)
 from app.modules.platform.audit import RequestMeta
 from app.modules.reference.seed import seed_reference
 
@@ -63,6 +70,23 @@ def seed(
         report = seed_reference(db, update_existing=update)
         db.commit()
     typer.echo(f"inserted={report.inserted} updated={report.updated} unchanged={report.unchanged}")
+
+
+@cli.command("dry-run-pune-onion")
+def dry_run_pune_onion(
+    csv_path: Path = typer.Argument(..., help="Path to the local historical AGMARKNET CSV file"),
+    as_json: bool = typer.Option(False, "--json", help="Print the dry-run summary as JSON"),
+) -> None:
+    """Run a read-only dry run for Maharashtra / Pune / Pune(Pimpri) / Onion prices."""
+    try:
+        summary = dry_run_pune_onion_csv(csv_path)
+    except DryRunError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    if as_json:
+        typer.echo(json.dumps(summary.to_dict(), indent=2))
+    else:
+        typer.echo(format_dry_run_summary(summary))
 
 
 if __name__ == "__main__":
