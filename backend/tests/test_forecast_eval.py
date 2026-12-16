@@ -3,11 +3,20 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.modules.market.dry_run import ensure_pune_pimpri_market
 from app.modules.market.forecast_eval import (
     evaluate_series,
     held_out_window_start,
     predict_last_and_ses,
+    today_ist,
 )
+from app.modules.market.models import Commodity, Grade, MarketVariety, PriceObservation
+from app.modules.market.service import ensure_market_defaults
+from app.modules.reference.models import Unit
+from tests.helpers import register_farmer
 
 
 def _daily_series(start: date, prices: list[int]) -> list[tuple[date, Decimal]]:
@@ -86,3 +95,65 @@ def test_held_out_split_and_publication_thresholds() -> None:
         r.held_out_scored >= 30 and r.model_mae == r.baseline_mae and not r.publish
         for r in flat_rep.rows
     )
+
+
+def test_default_as_of_uses_today_ist_and_forecast_card_endpoint(
+    client: TestClient, db: Session
+) -> None:
+    # Series ending > 7 days before today defaults to stale when as_of_date is omitted
+    old_obs = _daily_series(date(2024, 1, 1), [2000] * 400)
+    old_rep = evaluate_series(old_obs)
+    assert old_rep.as_of_date == today_ist()
+    if (today_ist() - old_obs[-1][0]).days > 7:
+        assert old_rep.as_of_fresh is False
+
+    # Seed an alternating series ending 2026-12-01 in DB and test /prices/forecast-card
+    mkt = ensure_pune_pimpri_market(db)
+    sources = ensure_market_defaults(db)
+    agm = sources["agmarknet_import"]
+    quintal = db.query(Unit).filter_by(code="QUINTAL").one()
+    grade = db.query(Grade).filter_by(code="Unspecified").one()
+    comm = Commodity(name="Onion", default_unit_id=quintal.id)
+    db.add(comm)
+    db.flush()
+    var = MarketVariety(commodity_id=comm.id, name="Unspecified")
+    db.add(var)
+    db.flush()
+
+    import random
+
+    rng = random.Random(42)
+    start = date(2024, 6, 1)
+    end = date(2026, 12, 1)
+    d = start
+    while d <= end:
+        db.add(
+            PriceObservation(
+                market_id=mkt.id,
+                commodity_id=comm.id,
+                variety_id=var.id,
+                grade_id=grade.id,
+                unit_id=quintal.id,
+                reported_date=d,
+                modal_price=Decimal(str(rng.randint(1800, 2200))),
+                first_source_id=agm.id,
+                source_count=1,
+            )
+        )
+        d += timedelta(days=1)
+    db.commit()
+
+    register_farmer(client, phone="9876500199")
+    fresh = client.get(
+        f"/api/v1/prices/forecast-card?commodity={comm.id}&market={mkt.id}&as_of=2026-12-01"
+    )
+    assert fresh.status_code == 200
+    assert fresh.json()["available"] is True
+    assert len(fresh.json()["horizons"]) == 7
+
+    stale = client.get(
+        f"/api/v1/prices/forecast-card?commodity={comm.id}&market={mkt.id}&as_of=2026-12-16"
+    )
+    assert stale.status_code == 200
+    assert stale.json()["available"] is False
+    assert "more than seven days old" in stale.json()["reason"]

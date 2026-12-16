@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -37,6 +38,8 @@ class HorizonDecision:
     publish: bool
     show_as_of: bool
     freshness_reason: str
+    target_date: date | None = None
+    predicted_modal: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,8 @@ class ForecastEvalReport:
                     "publish": r.publish,
                     "show_as_of": r.show_as_of,
                     "freshness_reason": r.freshness_reason,
+                    "target_date": r.target_date.isoformat() if r.target_date else None,
+                    "predicted_modal": str(r.predicted_modal) if r.predicted_modal is not None else None,
                 }
                 for r in self.rows
             ],
@@ -118,6 +123,10 @@ def predict_last_and_ses(
     return latest_price, level
 
 
+def today_ist() -> date:
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
 def evaluate_series(
     observations: Sequence[tuple[date, Decimal]],
     *,
@@ -137,7 +146,7 @@ def evaluate_series(
     hold_start = held_out_window_start(last_date)
     tuning_start = first_date + timedelta(days=1)
     tuning_end = hold_start - timedelta(days=1)
-    eval_as_of = as_of_date or last_date
+    eval_as_of = as_of_date or today_ist()
 
     # Precompute SES levels up to each origin date for every alpha in the grid,
     # strictly using only observations dated <= origin.
@@ -234,12 +243,18 @@ def evaluate_series(
             and mod_mae < base_mae
         )
         show_as_of = publish and as_of_fresh
+        target_dt: date | None = None
+        pred_modal: Decimal | None = None
         if not publish:
             freshness_reason = "Blocked by publication gate"
         elif not as_of_fresh:
-            freshness_reason = "Blocked by >7 day freshness check"
+            freshness_reason = "Forecast unavailable — latest report is more than seven days old"
         else:
             freshness_reason = "Fresh and qualified"
+            preds = predict_last_and_ses(sorted_obs, eval_as_of, best_alpha)
+            if preds is not None:
+                target_dt = eval_as_of + delta
+                pred_modal = preds[1].quantize(Decimal("0.01"))
 
         rows.append(
             HorizonDecision(
@@ -252,6 +267,8 @@ def evaluate_series(
                 publish=publish,
                 show_as_of=show_as_of,
                 freshness_reason=freshness_reason,
+                target_date=target_dt,
+                predicted_modal=pred_modal,
             )
         )
 

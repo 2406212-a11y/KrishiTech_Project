@@ -32,6 +32,22 @@ type PriceObs = {
 
 type MarketRef = { id: number; name: string; state_id: number; district_id: number | null };
 type CommodityRef = { id: number; name: string };
+type ForecastCardData = {
+  available: boolean;
+  reason: string | null;
+  as_of_date: string;
+  latest_reported_date: string | null;
+  unit_code: string;
+  horizons: Array<{
+    horizon_days: number;
+    target_date: string | null;
+    predicted_modal: string;
+    alpha: number;
+    held_out_scored: number;
+    baseline_mae: string | null;
+    model_mae: string | null;
+  }>;
+};
 
 function formatPrice(modal: string | null, unitCode: string): string {
   if (modal === null) return "—";
@@ -53,6 +69,7 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
   const [commodityId, setCommodityId] = useState<string>("");
   const [prices, setPrices] = useState<PriceObs[]>([]);
   const [series, setSeries] = useState<PriceObs[]>([]);
+  const [forecast, setForecast] = useState<ForecastCardData | null>(null);
 
   useEffect(() => {
     Promise.all([api<MarketRef[]>("/ref/markets"), api<CommodityRef[]>("/ref/commodities")])
@@ -74,10 +91,15 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
       const targetCommodity = commodityId || (obs[0] ? String(obs[0].commodity_id) : "");
       const targetMarket = marketId || (obs[0] ? String(obs[0].market_id) : "");
       if (targetCommodity && targetMarket) {
-        const s = await api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`);
+        const [s, fc] = await Promise.all([
+          api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`),
+          api<ForecastCardData>(`/prices/forecast-card?commodity=${targetCommodity}&market=${targetMarket}`),
+        ]);
         setSeries(s);
+        setForecast(fc);
       } else {
         setSeries([]);
+        setForecast(null);
       }
     } catch {
       toast.error("Could not load market prices.");
@@ -156,6 +178,37 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
                   </LineChart>
                 </ResponsiveContainer>
               </div>
+            </Card>
+          )}
+          {forecast && (
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>7-day price forecast</CardTitle>
+                <Badge tone={forecast.available ? "success" : "neutral"}>
+                  {forecast.available ? "Simple Exponential Smoothing" : "Unavailable"}
+                </Badge>
+              </div>
+              {forecast.available ? (
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {forecast.horizons.map((h) => (
+                    <div key={h.horizon_days} className="rounded-lg border border-border-subtle p-3 text-sm">
+                      <p className="text-xs text-charcoal-600">
+                        +{h.horizon_days}d · {h.target_date ? formatDate(h.target_date) : ""}
+                      </p>
+                      <p className="mt-1 font-semibold text-forest-700">
+                        {formatPrice(h.predicted_modal, forecast.unit_code)}
+                      </p>
+                      {h.model_mae && h.baseline_mae && (
+                        <p className="mt-1 text-xs text-charcoal-500">
+                          MAE ₹{h.model_mae} vs ₹{h.baseline_mae} baseline ({h.held_out_scored} scored)
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-charcoal-700">{forecast.reason}</p>
+              )}
             </Card>
           )}
           <Card>
