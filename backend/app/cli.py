@@ -10,6 +10,7 @@ from __future__ import annotations
 import getpass
 import json
 import os
+from datetime import date
 from pathlib import Path
 
 import typer
@@ -24,6 +25,11 @@ from app.modules.market.dry_run import (
     ensure_pune_pimpri_market,
     format_dry_run_summary,
     import_pune_onion_csv,
+)
+from app.modules.market.forecast_eval import (
+    evaluate_series,
+    format_eval_report,
+    load_pune_onion_observations,
 )
 from app.modules.platform.audit import RequestMeta
 from app.modules.reference.seed import seed_reference
@@ -122,6 +128,26 @@ def import_pune_onion(
         f"provenance_inserted={res.provenance_inserted} provenance_skipped={res.provenance_skipped} "
         f"date_range={res.dry_run.first_date}..{res.dry_run.last_date}"
     )
+
+
+@cli.command("eval-pune-onion-forecast")
+def eval_pune_onion_forecast(
+    as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD date for freshness check"),
+    as_json: bool = typer.Option(False, "--json", help="Print evaluation report as JSON"),
+) -> None:
+    """Run read-only rolling-backtest evaluation for Pune (Pimpri) Onion prices."""
+    parsed_as_of = date.fromisoformat(as_of) if as_of else None
+    with get_sessionmaker()() as db:
+        try:
+            obs = load_pune_onion_observations(db)
+            report = evaluate_series(obs, as_of_date=parsed_as_of)
+        except (DryRunError, ValueError) as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+    if as_json:
+        typer.echo(json.dumps(report.to_dict(), indent=2))
+    else:
+        typer.echo(format_eval_report(report))
 
 
 if __name__ == "__main__":
