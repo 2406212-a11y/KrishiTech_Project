@@ -92,6 +92,7 @@ class CropCycleOut(BaseModel):
     crop_name: str
     variety_id: int | None
     variety_text: str | None
+    variety_name: str | None = None
     lifecycle_type: str
     lifecycle_note: str | None
     season: str

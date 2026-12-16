@@ -321,6 +321,16 @@ def list_crop_cycles(
     return list(db.scalars(stmt))
 
 
+def effective_variety_name(db: Session, cycle: CropCycle) -> str | None:
+    """Return the effective variety name from catalogue variety or free-text."""
+    if cycle.variety_id is not None:
+        variety = db.get(CropVariety, cycle.variety_id)
+        if variety is not None:
+            return variety.name
+    cleaned = (cycle.variety_text or "").strip()
+    return cleaned or None
+
+
 def update_crop_cycle(
     db: Session, ctx: AuthContext, cycle_id: uuid.UUID, data: CropCyclePatch, meta: RequestMeta
 ) -> CropCycle:
@@ -329,13 +339,23 @@ def update_crop_cycle(
     if "transplanting_date" in data.model_fields_set:
         _validate_transplanting_date(data.transplanting_date)
         cycle.transplanting_date = data.transplanting_date
+    if "variety_id" in data.model_fields_set and data.variety_id is not None:
+        variety = db.get(CropVariety, data.variety_id)
+        if variety is None or variety.crop_id != cycle.crop_id:
+            raise AppError(422, "invalid_variety", "Selected variety does not belong to this crop.")
+        cycle.variety_id = data.variety_id
     if "variety_text" in data.model_fields_set:
-        cleaned = (data.variety_text or "").strip()
-        cycle.variety_text = cleaned or None
+        cleaned = (data.variety_text or "").strip() or None
+        cycle.variety_text = cleaned
+        if "variety_id" not in data.model_fields_set and cycle.variety_id is not None:
+            existing = db.get(CropVariety, cycle.variety_id)
+            existing_norm = " ".join((existing.name if existing else "").strip().lower().split())
+            new_norm = " ".join((cleaned or "").strip().lower().split())
+            if not new_norm or new_norm != existing_norm:
+                cycle.variety_id = None
     if data.season is not None:
         cycle.season = data.season
     for field in (
-        "variety_id",
         "plant_count",
         "cultivation_method",
         "expected_duration_days",
@@ -365,8 +385,7 @@ def suggest_harvest_window(db: Session, cycle: CropCycle) -> HarvestWindowSugges
     farm = db.get(Farm, cycle.farm_id)
     state = db.get(State, farm.state_id) if farm else None
     district = db.get(District, farm.district_id) if farm else None
-    variety = db.get(CropVariety, cycle.variety_id) if cycle.variety_id is not None else None
-    variety_name = variety.name if variety is not None else cycle.variety_text
+    variety_name = effective_variety_name(db, cycle)
     normalized_variety = " ".join((variety_name or "").strip().lower().split())
 
     eligible = (
@@ -539,6 +558,24 @@ def add_harvest_estimate(
     season_lbl = data.season_label or (
         cycle.current_season_label if cycle.lifecycle_type == "perennial" else None
     )
+    prev_est = db.scalar(
+        select(HarvestEstimate)
+        .where(
+            HarvestEstimate.crop_cycle_id == cycle.id,
+            func.coalesce(HarvestEstimate.season_label, "") == (season_lbl or ""),
+            HarvestEstimate.is_current.is_(True),
+        )
+        .order_by(HarvestEstimate.created_at.desc())
+    )
+    dates_only = (
+        "quantity_low" not in data.model_fields_set
+        and "quantity_high" not in data.model_fields_set
+        and "unit_id" not in data.model_fields_set
+    )
+    qty_low = prev_est.quantity_low if dates_only and prev_est is not None else data.quantity_low
+    qty_high = prev_est.quantity_high if dates_only and prev_est is not None else data.quantity_high
+    unit_id = prev_est.unit_id if dates_only and prev_est is not None else data.unit_id
+
     db.execute(
         update(HarvestEstimate)
         .where(
@@ -554,9 +591,9 @@ def add_harvest_estimate(
         method="farmer_entered",
         window_start=data.window_start,
         window_end=data.window_end,
-        quantity_low=data.quantity_low,
-        quantity_high=data.quantity_high,
-        unit_id=data.unit_id,
+        quantity_low=qty_low,
+        quantity_high=qty_high,
+        unit_id=unit_id,
         basis={"entered_by": "farmer", "from_suggestion": data.used_suggestion},
         created_by=ctx.user.id,
         is_current=True,

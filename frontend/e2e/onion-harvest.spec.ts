@@ -43,6 +43,7 @@ test("onion harvest window suggestion and manual fallback on mobile", { tag: "@m
   const akola = districts.find((d) => d.name === "Akola")!;
   const onion = crops.find((c) => c.name === "Onion")!;
   const acre = units.find((u) => u.code === "ACRE")!;
+  const kg = units.find((u) => u.code === "KG")!;
 
   const farm = await write<{ id: string }>(farmer, "/farms", {
     name: `Akola Farm ${tag}`,
@@ -61,6 +62,13 @@ test("onion harvest window suggestion and manual fallback on mobile", { tag: "@m
     sowing_date: "2026-06-10",
     cultivated_area: "1",
     area_unit_id: acre.id,
+  });
+  await write(farmer, `/crop-cycles/${cycle.id}/harvest-estimates`, {
+    window_start: "2026-10-15",
+    window_end: "2026-10-25",
+    quantity_low: "400",
+    quantity_high: "550",
+    unit_id: kg.id,
   });
 
   await farmer.goto(`/farmer/crops/${cycle.id}`);
@@ -90,6 +98,12 @@ test("onion harvest window suggestion and manual fallback on mobile", { tag: "@m
   await expect(farmer.getByText("Saved: 2026-10-19 to 2026-10-26")).toBeVisible();
   await farmer.reload();
   await expect(farmer.getByText("Saved: 2026-10-19 to 2026-10-26")).toBeVisible();
+  const afterSave = await data<{
+    current_estimate: { quantity_low: string | null; quantity_high: string | null; unit_id: number | null } | null;
+  }>(await farmer.request.get(`${origin}/api/v1/crop-cycles/${cycle.id}`));
+  expect(Number(afterSave.current_estimate?.quantity_low)).toBe(400);
+  expect(Number(afterSave.current_estimate?.quantity_high)).toBe(550);
+  expect(afterSave.current_estimate?.unit_id).toBe(kg.id);
 
   // Unknown variety -> No suggestion available, manual entry works
   await farmer.getByLabel("Variety").fill("Unknown Onion");

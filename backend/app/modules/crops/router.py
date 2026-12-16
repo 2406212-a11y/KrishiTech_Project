@@ -67,6 +67,7 @@ def _cycle_out(c: CropCycle, db: Session) -> CropCycleOut:
         crop_name=crop.name if crop else "",
         variety_id=c.variety_id,
         variety_text=c.variety_text,
+        variety_name=service.effective_variety_name(db, c),
         lifecycle_type=c.lifecycle_type,
         lifecycle_note=c.lifecycle_note,
         season=c.season,

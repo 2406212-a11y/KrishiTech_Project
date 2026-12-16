@@ -526,3 +526,102 @@ def test_onion_harvest_window_suggestion_and_estimate_isolation(client: TestClie
         json={"window_start": "2026-11-01", "window_end": "2026-11-07"},
     )
     assert manual.status_code == 201
+
+
+def test_estimate_preserves_quantities_and_catalogue_variety_lifecycle(
+    client: TestClient, db: Session
+) -> None:
+    from app.modules.reference.models import CropVariety
+
+    mh = db.scalar(select(State).where(State.code == "MH"))
+    assert mh is not None
+    akola = db.scalar(select(District).where(District.state_id == mh.id, District.name == "Akola"))
+    onion = db.scalar(select(Crop).where(Crop.name == "Onion"))
+    acre = db.scalar(select(Unit).where(Unit.code == "ACRE"))
+    kg = db.scalar(select(Unit).where(Unit.code == "KG"))
+    assert akola and onion and acre and kg
+
+    cat_variety = CropVariety(
+        crop_id=onion.id,
+        name="Bhima Shubhra",
+        duration_min_days=110,
+        duration_max_days=115,
+        duration_source="https://www.icar.gov.in/en/node/2135",
+    )
+    db.add(cat_variety)
+    db.commit()
+    db.refresh(cat_variety)
+
+    register_farmer(client, phone="9876500093")
+    _, akola_plot = _create_farm_and_plot(client, mh.id, akola.id, acre.id)
+
+    cycle = client.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(client),
+        json={
+            "plot_id": akola_plot,
+            "crop_id": onion.id,
+            "variety_id": cat_variety.id,
+            "season": "kharif",
+            "sowing_date": "2026-06-10",
+            "cultivated_area": "1.0",
+            "area_unit_id": acre.id,
+        },
+    ).json()
+    cycle_id = cycle["id"]
+    assert cycle["variety_name"] == "Bhima Shubhra"
+
+    # Save an estimate with quantity range and unit
+    est1 = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/harvest-estimates",
+        headers=csrf(client),
+        json={
+            "window_start": "2026-10-15",
+            "window_end": "2026-10-25",
+            "quantity_low": "400",
+            "quantity_high": "550",
+            "unit_id": kg.id,
+        },
+    )
+    assert est1.status_code == 201
+
+    # Update only harvest-window dates -> quantity range and unit are preserved
+    est2 = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/harvest-estimates",
+        headers=csrf(client),
+        json={
+            "window_start": "2026-10-19",
+            "window_end": "2026-10-24",
+            "used_suggestion": True,
+        },
+    )
+    assert est2.status_code == 201
+    saved = est2.json()
+    assert Decimal(saved["quantity_low"]) == Decimal("400")
+    assert Decimal(saved["quantity_high"]) == Decimal("550")
+    assert saved["unit_id"] == kg.id
+
+    # Save unrelated transplanting_date -> preserves existing catalogue variety and enables suggestion
+    patched = client.patch(
+        f"/api/v1/crop-cycles/{cycle_id}",
+        headers=csrf(client),
+        json={"transplanting_date": "2026-07-01"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["variety_id"] == cat_variety.id
+    assert patched.json()["variety_name"] == "Bhima Shubhra"
+    detail = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+    assert detail["harvest_suggestion"]["available"] is True
+    assert detail["harvest_suggestion"]["window_start"] == "2026-10-19"
+
+    # Explicit variety change overrides catalogue variety and updates the next suggestion
+    changed = client.patch(
+        f"/api/v1/crop-cycles/{cycle_id}",
+        headers=csrf(client),
+        json={"variety_text": "Bhima Super"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["variety_id"] is None
+    assert changed.json()["variety_name"] == "Bhima Super"
+    detail2 = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
+    assert detail2["harvest_suggestion"]["available"] is False

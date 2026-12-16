@@ -30,6 +30,9 @@ export type SavedEstimate = {
   id: string;
   window_start: string;
   window_end: string;
+  quantity_low: string | null;
+  quantity_high: string | null;
+  unit_id: number | null;
   method: string;
 };
 
@@ -39,6 +42,7 @@ export type PlannerCycle = {
   district_name: string;
   state_name: string;
   variety_text: string | null;
+  variety_name: string | null;
   season: string;
   sowing_date: string;
   transplanting_date: string | null;
@@ -55,7 +59,8 @@ export function HarvestWindowPlanner({
   cycle: PlannerCycle;
   reload: () => Promise<void>;
 }) {
-  const [variety, setVariety] = useState(cycle.variety_text ?? "");
+  const effectiveVariety = cycle.variety_name ?? cycle.variety_text ?? "";
+  const [variety, setVariety] = useState(effectiveVariety);
   const [season, setSeason] = useState(cycle.season);
   const [transplantingDate, setTransplantingDate] = useState(cycle.transplanting_date ?? "");
   const [plantingError, setPlantingError] = useState<string | null>(null);
@@ -67,10 +72,10 @@ export function HarvestWindowPlanner({
   const [savingEstimate, setSavingEstimate] = useState(false);
 
   useEffect(() => {
-    setVariety(cycle.variety_text ?? "");
+    setVariety(effectiveVariety);
     setSeason(cycle.season);
     setTransplantingDate(cycle.transplanting_date ?? "");
-  }, [cycle.id, cycle.variety_text, cycle.season, cycle.transplanting_date]);
+  }, [cycle.id, effectiveVariety, cycle.season, cycle.transplanting_date]);
 
   useEffect(() => {
     if (cycle.current_estimate) {
@@ -83,14 +88,17 @@ export function HarvestWindowPlanner({
     e.preventDefault();
     setPlantingError(null);
     setSavingPlanting(true);
+    const payload: Record<string, string | null> = {
+      season,
+      transplanting_date: transplantingDate || null,
+    };
+    if (variety.trim() !== effectiveVariety.trim()) {
+      payload.variety_text = variety.trim() || null;
+    }
     try {
       await api(`/crop-cycles/${cycle.id}`, {
         method: "PATCH",
-        json: {
-          variety_text: variety.trim() || null,
-          season,
-          transplanting_date: transplantingDate || null,
-        },
+        json: payload,
       });
       toast.success("Planting details saved.");
       await reload();
@@ -123,6 +131,15 @@ export function HarvestWindowPlanner({
           window_start: windowStart,
           window_end: windowEnd,
           used_suggestion: usedSuggestion,
+          ...(cycle.current_estimate?.quantity_low != null
+            ? { quantity_low: cycle.current_estimate.quantity_low }
+            : {}),
+          ...(cycle.current_estimate?.quantity_high != null
+            ? { quantity_high: cycle.current_estimate.quantity_high }
+            : {}),
+          ...(cycle.current_estimate?.unit_id != null
+            ? { unit_id: cycle.current_estimate.unit_id }
+            : {}),
         },
       });
       toast.success("Harvest estimate saved.");
