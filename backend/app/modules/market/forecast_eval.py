@@ -393,6 +393,7 @@ def build_pune_onion_forecast_card(
                 PriceObservation.grade_id == grade.id,
                 PriceObservation.unit_id == quintal.id,
                 PriceObservation.reported_date <= eval_date,
+                PriceObservation.is_simulated.is_(False),
                 PriceObservation.modal_price.is_not(None),
             )
             .order_by(PriceObservation.reported_date.asc())
@@ -507,6 +508,7 @@ def load_pune_onion_observations(db: Session) -> list[tuple[date, Decimal]]:
             PriceObservation.variety_id == variety.id,
             PriceObservation.grade_id == grade.id,
             PriceObservation.unit_id == quintal.id,
+            PriceObservation.is_simulated.is_(False),
             PriceObservation.modal_price.is_not(None),
         )
         .order_by(PriceObservation.reported_date.asc())

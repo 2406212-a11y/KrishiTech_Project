@@ -156,3 +156,47 @@ def test_held_out_split_and_unrounded_mae_gate() -> None:
     assert held_out_window_start(date(2026, 12, 1)) == date(2025, 12, 2)
     old_obs = _daily_series(date(2024, 1, 1), [2000] * 400)
     assert evaluate_series(old_obs).as_of_date == today_ist()
+
+
+def test_simulated_observations_excluded_from_loader_and_forecast_card(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mkt_id, comm_id = _seed_pune_onion(db, end_date=date(2026, 12, 1))
+    agm = ensure_market_defaults(db)["agmarknet_import"]
+    quintal = db.query(Unit).filter_by(code="QUINTAL").one()
+    grade = db.query(Grade).filter_by(code="Unspecified").one()
+    var = db.query(MarketVariety).filter_by(commodity_id=comm_id, name="Unspecified").one()
+
+    # Add a newer simulated quote on 2026-12-08 (which would make 2026-12-09 look fresh if included)
+    db.add(
+        PriceObservation(
+            market_id=mkt_id,
+            commodity_id=comm_id,
+            variety_id=var.id,
+            grade_id=grade.id,
+            unit_id=quintal.id,
+            reported_date=date(2026, 12, 8),
+            modal_price=Decimal("9999.00"),
+            first_source_id=agm.id,
+            source_count=1,
+            is_simulated=True,
+        )
+    )
+    db.commit()
+
+    # Offline loader excludes simulated row
+    loaded = forecast_eval.load_pune_onion_observations(db)
+    assert loaded[-1] == (date(2026, 12, 1), Decimal("3500.00"))
+    assert all(d != date(2026, 12, 8) for d, _ in loaded)
+
+    # Forecast API on 2026-12-09 keeps real 2026-12-01 quote as latest report and stays unavailable
+    register_farmer(client, phone="9876500201")
+    monkeypatch.setattr(forecast_eval, "today_ist", lambda: date(2026, 12, 9))
+    resp = client.get(f"/api/v1/prices/forecast-card?commodity={comm_id}&market={mkt_id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["available"] is False
+    assert body["latest_reported_date"] == "2026-12-01"
+    assert body["latest_reported_price"] == "3500.00"
+    assert body["horizons"] == []
+    assert "more than seven days old" in body["reason"]

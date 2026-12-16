@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
@@ -71,45 +71,104 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
   const [prices, setPrices] = useState<PriceObs[]>([]);
   const [series, setSeries] = useState<PriceObs[]>([]);
   const [forecast, setForecast] = useState<ForecastCardData | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
-    Promise.all([api<MarketRef[]>("/ref/markets"), api<CommodityRef[]>("/ref/commodities")])
+    const controller = new AbortController();
+    Promise.all([
+      api<MarketRef[]>("/ref/markets", { signal: controller.signal }),
+      api<CommodityRef[]>("/ref/commodities", { signal: controller.signal }),
+    ])
       .then(([mkts, comms]) => {
+        if (controller.signal.aborted) return;
         setMarkets(mkts);
         setCommodities(comms);
       })
-      .catch(() => toast.error("Could not load market filters."));
+      .catch(() => {
+        if (!controller.signal.aborted) toast.error("Could not load market filters.");
+      });
+    return () => controller.abort();
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const qs = new URLSearchParams();
-      if (marketId) qs.set("market", marketId);
-      if (commodityId) qs.set("commodity", commodityId);
-      const query = qs.toString() ? `?${qs.toString()}` : "";
-      const obs = await api<PriceObs[]>(`/prices/latest${query}`);
-      setPrices(obs);
-      const targetCommodity = commodityId || (obs[0] ? String(obs[0].commodity_id) : "");
-      const targetMarket = marketId || (obs[0] ? String(obs[0].market_id) : "");
-      if (targetCommodity && targetMarket) {
-        const [s, fc] = await Promise.all([
-          api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`),
-          api<ForecastCardData>(`/prices/forecast-card?commodity=${targetCommodity}&market=${targetMarket}`),
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const seq = ++requestIdRef.current;
+      const isStale = () => signal.aborted || requestIdRef.current !== seq;
+
+      setForecast(null);
+      setSeries([]);
+
+      try {
+        const qs = new URLSearchParams();
+        if (marketId) qs.set("market", marketId);
+        if (commodityId) qs.set("commodity", commodityId);
+        const query = qs.toString() ? `?${qs.toString()}` : "";
+        const obs = await api<PriceObs[]>(`/prices/latest${query}`, { signal });
+        if (isStale()) return;
+        setPrices(obs);
+
+        const targetCommodity = commodityId || (obs[0] ? String(obs[0].commodity_id) : "");
+        const targetMarket = marketId || (obs[0] ? String(obs[0].market_id) : "");
+        if (!targetCommodity || !targetMarket) {
+          setSeries([]);
+          setForecast(null);
+          return;
+        }
+
+        const [seriesRes, forecastRes] = await Promise.allSettled([
+          api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`, { signal }),
+          api<ForecastCardData>(
+            `/prices/forecast-card?commodity=${targetCommodity}&market=${targetMarket}`,
+            { signal },
+          ),
         ]);
-        setSeries(s);
-        setForecast(fc);
-      } else {
-        setSeries([]);
-        setForecast(null);
+        if (isStale()) return;
+
+        if (seriesRes.status === "fulfilled") {
+          setSeries(seriesRes.value);
+        } else {
+          setSeries([]);
+          toast.error("Could not load historical price chart.");
+        }
+
+        if (forecastRes.status === "fulfilled") {
+          setForecast(forecastRes.value);
+        } else {
+          setForecast({
+            available: false,
+            status: "unavailable",
+            reason: "Forecast unavailable right now.",
+            forecast_date: "",
+            latest_reported_date: null,
+            latest_reported_price: null,
+            unit_code: "QUINTAL",
+            horizons: [],
+          });
+        }
+      } catch {
+        if (!isStale()) toast.error("Could not load market prices.");
       }
-    } catch {
-      toast.error("Could not load market prices.");
-    }
-  }, [marketId, commodityId]);
+    },
+    [marketId, commodityId],
+  );
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
+
+  function handleMarketChange(nextMarket: string) {
+    setForecast(null);
+    setSeries([]);
+    setMarketId(nextMarket);
+  }
+
+  function handleCommodityChange(nextCommodity: string) {
+    setForecast(null);
+    setSeries([]);
+    setCommodityId(nextCommodity);
+  }
 
   return (
     <>
@@ -122,7 +181,7 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
               id="mandi-market"
               className="h-11 w-full rounded-[10px] border border-border-strong bg-white px-3 text-sm"
               value={marketId}
-              onChange={(e) => setMarketId(e.target.value)}
+              onChange={(e) => handleMarketChange(e.target.value)}
             >
               <option value="">All markets</option>
               {markets.map((m) => (
@@ -138,7 +197,7 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
               id="mandi-commodity"
               className="h-11 w-full rounded-[10px] border border-border-strong bg-white px-3 text-sm"
               value={commodityId}
-              onChange={(e) => setCommodityId(e.target.value)}
+              onChange={(e) => handleCommodityChange(e.target.value)}
             >
               <option value="">All commodities</option>
               {commodities.map((c) => (
