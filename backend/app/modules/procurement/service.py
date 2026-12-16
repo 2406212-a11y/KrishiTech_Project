@@ -1087,8 +1087,16 @@ def transition_order_status(
             raise AppError(409, "invalid_order_transition", "Order must be delivered before completion.")
     elif target == "cancelled":
         if prev not in ("confirmed", "partially_allocated", "allocated", "ready_for_pickup"):
-            raise AppError(409, "invalid_order_transition", "Cannot cancel an order after dispatch.")
-        order.cancel_reason = data.reason
+            message = (
+                "This order has already been handed over and cannot be cancelled."
+                if prev in ("in_transit", "delivered", "completed", "disputed")
+                else f"Order in status '{prev}' cannot be cancelled."
+            )
+            raise AppError(409, "invalid_order_transition", message)
+        reason = (data.reason or "").strip()
+        if not reason:
+            raise AppError(422, "cancel_reason_required", "Provide a reason for cancelling the order.")
+        order.cancel_reason = reason
         for alloc in order.allocations:
             if alloc.status == "reserved":
                 lot = db.scalar(select(ProduceLot).where(ProduceLot.id == alloc.lot_id).with_for_update())
@@ -1101,6 +1109,7 @@ def transition_order_status(
                     )
                 alloc.status = "released"
         order.allocated_quantity = Decimal("0")
+        data = data.model_copy(update={"reason": reason})
     elif target == "disputed" and prev not in ("in_transit", "delivered"):
         raise AppError(
             409, "invalid_order_transition", "Disputes apply only to in-transit or delivered orders."

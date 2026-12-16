@@ -232,6 +232,7 @@ def _order_out(o: ProcurementOrder, db: Session) -> OrderOut:
         delivery_to=o.delivery_to,
         delivery_terms=o.delivery_terms,
         status=o.status,
+        cancel_reason=o.cancel_reason,
         allocated_quantity=o.allocated_quantity,
         dispatched_quantity=o.dispatched_quantity,
         received_quantity=o.received_quantity,

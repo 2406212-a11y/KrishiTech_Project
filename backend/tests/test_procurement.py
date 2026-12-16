@@ -369,3 +369,174 @@ def test_concurrent_lot_allocation_prevents_oversell(client: TestClient, db: Ses
     t2.join(timeout=10)
 
     assert sorted(statuses) == [201, 409]
+
+
+def test_order_cancellation_releases_lots_and_guards_state(client: TestClient, db: Session) -> None:
+    from app.modules.identity.models import AppUser, BuyerProfile
+
+    state_id, dist_id, acre_id, kg_id, _, tomato_id = _setup_ref(db)
+    farmer = TestClient(client.app, base_url="http://testserver")
+    register_farmer(farmer, phone="9876511003")
+    farmer_id = farmer.get("/api/v1/auth/me").json()["id"]
+    farm_id = farmer.post(
+        "/api/v1/farms",
+        headers=csrf(farmer),
+        json={"name": "Cancel Farm", "state_id": state_id, "district_id": dist_id},
+    ).json()["id"]
+    plot_id = farmer.post(
+        f"/api/v1/farms/{farm_id}/plots",
+        headers=csrf(farmer),
+        json={"name": "Plot Cancel", "area": "1.0", "area_unit_id": acre_id},
+    ).json()["id"]
+    cycle_id = farmer.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(farmer),
+        json={
+            "plot_id": plot_id,
+            "crop_id": tomato_id,
+            "sowing_date": str(date.today() - timedelta(days=30)),
+            "cultivated_area": "1.0",
+            "area_unit_id": acre_id,
+        },
+    ).json()["id"]
+    lot_id = farmer.post(
+        f"/api/v1/crop-cycles/{cycle_id}/harvest-events",
+        headers=csrf(farmer),
+        json={"harvest_date": str(date.today()), "lots": [{"quantity": "100", "unit_id": kg_id}]},
+    ).json()["lots"][0]["id"]
+
+    buyer1 = TestClient(client.app, base_url="http://testserver")
+    register_buyer(buyer1, email="cancel-b1@example.com")
+    buyer2 = TestClient(client.app, base_url="http://testserver")
+    register_buyer(buyer2, email="cancel-b2@example.com")
+    other_farmer = TestClient(client.app, base_url="http://testserver")
+    register_farmer(other_farmer, phone="9876511004")
+
+    for email in ("cancel-b1@example.com", "cancel-b2@example.com"):
+        u = db.scalar(select(AppUser).where(AppUser.email == email))
+        assert u is not None
+        bp = db.scalar(select(BuyerProfile).where(BuyerProfile.user_id == u.id))
+        assert bp is not None
+        bp.verification_status = "verified"
+    db.commit()
+
+    def make_order(buyer_client: TestClient, qty: str) -> str:
+        off = buyer_client.post(
+            "/api/v1/offers",
+            headers=csrf(buyer_client),
+            json={
+                "farmer_id": farmer_id,
+                "crop_id": tomato_id,
+                "crop_cycle_id": cycle_id,
+                "quantity": qty,
+                "unit_id": kg_id,
+                "price_per_unit": "25",
+                "price_unit_id": kg_id,
+                "delivery_from": str(date.today()),
+                "delivery_to": str(date.today() + timedelta(days=5)),
+            },
+        ).json()["id"]
+        return farmer.post(f"/api/v1/offers/{off}/accept", headers=csrf(farmer)).json()["id"]
+
+    order1_id = make_order(buyer1, "60")
+    order2_id = make_order(buyer2, "80")
+
+    # Allocate 60 kg to order 1 and mark ready_for_pickup
+    assert (
+        farmer.post(
+            f"/api/v1/orders/{order1_id}/allocations",
+            headers=csrf(farmer),
+            json={"lot_id": lot_id, "quantity": "60"},
+        ).status_code
+        == 201
+    )
+    assert (
+        farmer.post(
+            f"/api/v1/orders/{order1_id}/status",
+            headers=csrf(farmer),
+            json={"status": "ready_for_pickup"},
+        ).status_code
+        == 200
+    )
+
+    # Unrelated accounts cannot cancel
+    for stranger in (buyer2, other_farmer):
+        res = stranger.post(
+            f"/api/v1/orders/{order1_id}/status",
+            headers=csrf(stranger),
+            json={"status": "cancelled", "reason": "Not my order"},
+        )
+        assert res.status_code == 404
+
+    # Blank / whitespace reason is rejected
+    for blank in ({}, {"reason": "   "}):
+        res = buyer1.post(
+            f"/api/v1/orders/{order1_id}/status",
+            headers=csrf(buyer1),
+            json={"status": "cancelled", **blank},
+        )
+        assert res.status_code == 422
+
+    # Buyer cancels before handover -> releases 60 kg back to lot
+    cancelled = buyer1.post(
+        f"/api/v1/orders/{order1_id}/status",
+        headers=csrf(buyer1),
+        json={"status": "cancelled", "reason": "Buyer transport unavailable"},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["cancel_reason"] == "Buyer transport unavailable"
+    assert cancelled.json()["allocations"][0]["status"] == "released"
+
+    def get_lot() -> dict[str, str]:
+        lots = farmer.get("/api/v1/produce-lots").json()
+        return next(item for item in lots if item["id"] == lot_id)
+
+    lot_after = get_lot()
+    assert Decimal(lot_after["reserved_quantity"]) == Decimal("0")
+    assert Decimal(lot_after["available_quantity"]) == Decimal("100")
+
+    # Reallocate released produce to order 2 (80 kg > 40 kg previously left)
+    assert (
+        farmer.post(
+            f"/api/v1/orders/{order2_id}/allocations",
+            headers=csrf(farmer),
+            json={"lot_id": lot_id, "quantity": "80"},
+        ).status_code
+        == 201
+    )
+
+    # Repeat cancel on order 1 is rejected and does not double-release stock
+    repeat = buyer1.post(
+        f"/api/v1/orders/{order1_id}/status",
+        headers=csrf(buyer1),
+        json={"status": "cancelled", "reason": "Retry cancel"},
+    )
+    assert repeat.status_code == 409
+    lot_still = get_lot()
+    assert Decimal(lot_still["reserved_quantity"]) == Decimal("80")
+    assert Decimal(lot_still["available_quantity"]) == Decimal("20")
+
+    # Hand over order 2 -> cancellation after handover is rejected
+    assert (
+        farmer.post(
+            f"/api/v1/orders/{order2_id}/status",
+            headers=csrf(farmer),
+            json={"status": "ready_for_pickup"},
+        ).status_code
+        == 200
+    )
+    assert (
+        farmer.post(
+            f"/api/v1/orders/{order2_id}/status",
+            headers=csrf(farmer),
+            json={"status": "in_transit"},
+        ).status_code
+        == 200
+    )
+    after_handover = farmer.post(
+        f"/api/v1/orders/{order2_id}/status",
+        headers=csrf(farmer),
+        json={"status": "cancelled", "reason": "Too late"},
+    )
+    assert after_handover.status_code == 409

@@ -132,3 +132,130 @@ test("farmer and buyer agree, revise a short harvest and record a short receipt"
     await Promise.all([buyer.close(), admin.close()]);
   }
 });
+
+test("buyer cancels before handover, releasing reserved produce and rejecting stale cancel after handover", { tag: "@pickup" }, async ({ page: farmer, browser }) => {
+  const buyer = await browser.newPage({ baseURL: origin, viewport: farmer.viewportSize() ?? undefined });
+  const admin = await browser.newPage({ baseURL: origin });
+  const tag = randomUUID().slice(0, 8);
+
+  try {
+    await write(farmer, "/auth/register/farmer", {
+      full_name: `Cancel Grower ${tag}`,
+      phone: `9${Math.floor(100000000 + Math.random() * 900000000)}`,
+      password,
+    });
+    const farmerMe = await data<{ id: string }>(await farmer.request.get(`${origin}/api/v1/auth/me`));
+    await write(buyer, "/auth/register/buyer", {
+      full_name: "Cancel Buyer",
+      email: `cancel-${tag}@example.com`,
+      password,
+      business_name: "Cancel Produce",
+      business_type: "retailer",
+    });
+    const pdf = Buffer.from("%PDF-1.4 cancel test document");
+    const upload = await write<{ media_id: string }>(buyer, "/media/upload-url", {
+      purpose: "verification_doc",
+      content_type: "application/pdf",
+      size_bytes: pdf.length,
+    });
+    await write(buyer, `/media/${upload.media_id}/upload`, pdf, "PUT");
+    await write(buyer, `/media/${upload.media_id}/complete`, {});
+    const verification = await write<{ id: string }>(buyer, "/buyer/verification", {
+      documents: [{ media_asset_id: upload.media_id, doc_type: "other" }],
+    });
+    await write(admin, "/auth/login", {
+      identifier: "e2e-admin@krishitech.local",
+      password: "Konkan-Server-2027",
+    });
+    await write(admin, `/admin/verification-requests/${verification.id}/decide`, { decision: "approved" });
+
+    async function refs(path: string) {
+      return data<Ref[]>(await farmer.request.get(`${origin}/api/v1/ref/${path}`));
+    }
+    const [states, crops, units] = await Promise.all([refs("states"), refs("crops"), refs("units")]);
+    const goa = states.find((state) => state.code === "GA")!;
+    const tomato = crops.find((crop) => crop.name === "Tomato")!;
+    const kg = units.find((unit) => unit.code === "KG")!;
+    const acre = units.find((unit) => unit.code === "ACRE")!;
+    const [district] = await refs(`districts?state=${goa.id}`);
+    const farm = await write<{ id: string }>(farmer, "/farms", {
+      name: `Cancel farm ${tag}`,
+      state_id: goa.id,
+      district_id: district.id,
+    });
+    const plot = await write<{ id: string }>(farmer, `/farms/${farm.id}/plots`, {
+      name: "Cancel plot",
+      area: "2",
+      area_unit_id: acre.id,
+    });
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const cycle = await write<{ id: string }>(farmer, "/crop-cycles", {
+      plot_id: plot.id,
+      crop_id: tomato.id,
+      sowing_date: day(-30),
+      cultivated_area: "1",
+      area_unit_id: acre.id,
+    });
+    const harvest = await write<{ lots: { id: string }[] }>(farmer, `/crop-cycles/${cycle.id}/harvest-events`, {
+      harvest_date: day(0),
+      lots: [{ quantity: "100", unit_id: kg.id, grade: "A" }],
+    });
+    const lotId = harvest.lots[0].id;
+
+    async function createOrder(qty: string) {
+      const offer = await write<{ id: string }>(buyer, "/offers", {
+        farmer_id: farmerMe.id,
+        crop_id: tomato.id,
+        crop_cycle_id: cycle.id,
+        quantity: qty,
+        unit_id: kg.id,
+        price_per_unit: "25",
+        price_unit_id: kg.id,
+        delivery_from: day(0),
+        delivery_to: day(5),
+        delivery_terms: "Buyer collects at farm gate",
+      });
+      return write<{ id: string }>(farmer, `/offers/${offer.id}/accept`, {});
+    }
+
+    const order1 = await createOrder("60");
+    const order2 = await createOrder("80");
+    await write(farmer, `/orders/${order1.id}/allocations`, { lot_id: lotId, quantity: "60" });
+
+    await buyer.goto("/buyer/orders");
+    const card1 = buyer.locator(`[id="${order1.id}"]`);
+    await card1.getByRole("button", { name: "Cancel order" }).click();
+    await expect(card1.getByText(/releases any reserved produce/i)).toBeVisible();
+    await card1.getByLabel("Cancellation reason").fill("   ");
+    await card1.getByRole("button", { name: "Confirm cancellation" }).click();
+    await expect(card1.getByRole("alert")).toContainText("Provide a reason for cancelling the order.");
+
+    await card1.getByLabel("Cancellation reason").fill("Transport unavailable");
+    await card1.getByRole("button", { name: "Confirm cancellation" }).click();
+    await expect(card1.getByText("cancelled", { exact: true })).toBeVisible();
+    await expect(card1.getByText("Cancelled: Transport unavailable")).toBeVisible();
+
+    await farmer.goto("/farmer/orders");
+    const farmerCard1 = farmer.locator(`[id="${order1.id}"]`);
+    await expect(farmerCard1.getByText("cancelled", { exact: true })).toBeVisible();
+    await expect(farmerCard1.getByText("Cancelled: Transport unavailable")).toBeVisible();
+
+    // Released 60 kg is now available to allocate 80 kg to order 2
+    const farmerCard2 = farmer.locator(`[id="${order2.id}"]`);
+    await farmerCard2.getByLabel(`Quantity in ${kg.code}`).fill("80");
+    await farmerCard2.getByRole("button", { name: "Allocate lot" }).click();
+    await expect(farmerCard2.getByText("allocated", { exact: true })).toBeVisible();
+
+    // Stale cancel after handover shows a clear error
+    await buyer.reload();
+    const card2 = buyer.locator(`[id="${order2.id}"]`);
+    await card2.getByRole("button", { name: "Cancel order" }).click();
+    await write(farmer, `/orders/${order2.id}/status`, { status: "ready_for_pickup" });
+    await write(farmer, `/orders/${order2.id}/status`, { status: "in_transit" });
+    await card2.getByLabel("Cancellation reason").fill("Too late to cancel");
+    await card2.getByRole("button", { name: "Confirm cancellation" }).click();
+    await expect(card2.getByRole("alert")).toContainText("already been handed over");
+  } finally {
+    await Promise.all([buyer.close(), admin.close()]);
+  }
+});

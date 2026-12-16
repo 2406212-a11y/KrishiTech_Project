@@ -39,7 +39,7 @@ export default function BuyerOrdersPage() {
                 <p className="text-sm text-charcoal-600">Farmer: {o.farmer_name} · Agreed total INR {o.agreed_total}</p>
               </div>
               <div className="flex items-center gap-2">
-                <Badge tone="success">{o.status.replace(/_/g, " ")}</Badge>
+                <Badge tone={o.status === "cancelled" ? "neutral" : "success"}>{o.status.replace(/_/g, " ")}</Badge>
               </div>
             </div>
             <OrderSummary order={o} role="buyer" />

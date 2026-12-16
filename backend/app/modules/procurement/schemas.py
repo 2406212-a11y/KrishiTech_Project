@@ -291,6 +291,7 @@ class OrderOut(BaseModel):
     delivery_to: date
     delivery_terms: str | None
     status: str
+    cancel_reason: str | None = None
     allocated_quantity: Decimal
     dispatched_quantity: Decimal
     received_quantity: Decimal | None

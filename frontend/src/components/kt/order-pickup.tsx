@@ -30,6 +30,7 @@ export type PickupOrder = {
   shortfall_quantity: string | null;
   unit_code: string;
   status: string;
+  cancel_reason: string | null;
   change_requests: ChangeRequest[];
   events: { to_status: string; note: string | null }[];
 };
@@ -86,6 +87,9 @@ export function OrderPickup({ order, role, reload }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [changeType, setChangeType] = useState("reduce_quantity");
   const [received, setReceived] = useState("");
   const [receiptNote, setReceiptNote] = useState("");
@@ -93,16 +97,23 @@ export function OrderPickup({ order, role, reload }: {
   const beforeDispatch = ["confirmed", "partially_allocated", "allocated", "ready_for_pickup"].includes(order.status);
   const shortReceipt = received !== "" && Number(received) < Number(order.dispatched_quantity);
   const receipt = order.events.find((event) => event.to_status === "delivered");
+  const cancelledEvent = order.events.find((event) => event.to_status === "cancelled");
+  const cancelReasonText = order.cancel_reason ?? cancelledEvent?.note ?? null;
 
-  async function submit(path: string, json?: object) {
+  async function submit(path: string, json?: object, onError?: (message: string) => void) {
     setBusy(true);
     try {
       await api(path, { method: "POST", json });
       setEditing(false);
+      setCancelling(false);
+      setCancelReason("");
+      setCancelError(null);
       await reload();
       toast.success("Order updated.");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not update the order.");
+      const message = err instanceof ApiError ? err.message : "Could not update the order.";
+      onError?.(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -118,6 +129,11 @@ export function OrderPickup({ order, role, reload }: {
           <p>Removed from the agreement: {order.shortfall_quantity} {order.unit_code}</p>
         )}
         {receipt?.note && <p>Receipt note: {receipt.note}</p>}
+        {order.status === "cancelled" && (
+          <p className="rounded-lg bg-soft-50 p-3 text-charcoal-800">
+            <strong>Cancelled:</strong> {cancelReasonText || "Order cancelled."}
+          </p>
+        )}
       </div>
       {role === "buyer" && order.status === "in_transit" && (
         <form className="grid max-w-lg gap-2" onSubmit={(event) => {
@@ -192,7 +208,32 @@ export function OrderPickup({ order, role, reload }: {
               <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
             </div>
           </form>
-        ) : <Button variant="secondary" className="w-fit" onClick={() => setEditing(true)}>Request a change</Button>
+        ) : <Button variant="secondary" className="w-fit" disabled={busy} onClick={() => { setEditing(true); setCancelling(false); }}>Request a change</Button>
+      )}
+      {beforeDispatch && (
+        cancelling ? (
+          <form className="grid max-w-lg gap-2 rounded-lg border border-border-subtle p-3" onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = cancelReason.trim();
+            if (!trimmed) {
+              setCancelError("Provide a reason for cancelling the order.");
+              return;
+            }
+            void submit(`/orders/${order.id}/status`, { status: "cancelled", reason: trimmed }, setCancelError);
+          }}>
+            <p className="text-charcoal-700">Cancelling this order releases any reserved produce so it becomes available again.</p>
+            <label>Cancellation reason
+              <Input name="cancel_reason" required maxLength={500} value={cancelReason}
+                onChange={(event) => { setCancelReason(event.target.value); setCancelError(null); }}
+                placeholder="Explain why you are cancelling this order" />
+            </label>
+            {cancelError && <p role="alert" className="text-danger-700">{cancelError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="danger" disabled={busy}>Confirm cancellation</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => { setCancelling(false); setCancelError(null); }}>Keep order</Button>
+            </div>
+          </form>
+        ) : <Button variant="ghost" className="w-fit text-danger-700" disabled={busy} onClick={() => { setCancelling(true); setEditing(false); }}>Cancel order</Button>
       )}
     </div>
   );
