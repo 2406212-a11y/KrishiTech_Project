@@ -30,6 +30,7 @@ from app.modules.market.forecast_eval import (
     evaluate_series,
     format_eval_report,
     load_pune_onion_observations,
+    save_eval_artifact,
 )
 from app.modules.platform.audit import RequestMeta
 from app.modules.reference.seed import seed_reference
@@ -134,6 +135,9 @@ def import_pune_onion(
 def eval_pune_onion_forecast(
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD date for freshness check"),
     as_json: bool = typer.Option(False, "--json", help="Print evaluation report as JSON"),
+    write_artifact: bool = typer.Option(
+        False, "--write-artifact", help="Save frozen offline evaluation artifact for API serving"
+    ),
 ) -> None:
     """Run read-only rolling-backtest evaluation for Pune (Pimpri) Onion prices."""
     parsed_as_of = date.fromisoformat(as_of) if as_of else None
@@ -144,6 +148,9 @@ def eval_pune_onion_forecast(
         except (DryRunError, ValueError) as exc:
             typer.echo(f"Error: {exc}", err=True)
             raise typer.Exit(1) from exc
+    if write_artifact:
+        saved = save_eval_artifact(report)
+        typer.echo(f"Saved evaluation artifact: {saved}", err=True)
     if as_json:
         typer.echo(json.dumps(report.to_dict(), indent=2))
     else:

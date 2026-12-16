@@ -34,18 +34,19 @@ type MarketRef = { id: number; name: string; state_id: number; district_id: numb
 type CommodityRef = { id: number; name: string };
 type ForecastCardData = {
   available: boolean;
+  status: string;
   reason: string | null;
-  as_of_date: string;
+  forecast_date: string;
   latest_reported_date: string | null;
+  latest_reported_price: string | null;
   unit_code: string;
   horizons: Array<{
     horizon_days: number;
-    target_date: string | null;
-    predicted_modal: string;
-    alpha: number;
+    target_date: string;
+    estimated_price: string;
+    typical_backtest_error: string | null;
     held_out_scored: number;
     baseline_mae: string | null;
-    model_mae: string | null;
   }>;
 };
 
@@ -150,6 +151,16 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
         </div>
       </Card>
 
+      {forecast && prices.length === 0 && (
+        <Card className="mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>7-day price forecast</CardTitle>
+            <Badge tone="neutral">Unavailable</Badge>
+          </div>
+          <p className="mt-2 text-sm text-charcoal-700">{forecast.reason}</p>
+        </Card>
+      )}
+
       {prices.length === 0 ? (
         <Card>
           <EmptyState
@@ -188,19 +199,28 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
                   {forecast.available ? "Simple Exponential Smoothing" : "Unavailable"}
                 </Badge>
               </div>
+              {forecast.latest_reported_price && forecast.latest_reported_date && (
+                <p className="mt-2 text-sm text-charcoal-700">
+                  Latest reported price:{" "}
+                  <strong className="text-charcoal-900">
+                    {formatPrice(forecast.latest_reported_price, forecast.unit_code)}
+                  </strong>{" "}
+                  on {formatDate(forecast.latest_reported_date)}
+                </p>
+              )}
               {forecast.available ? (
                 <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {forecast.horizons.map((h) => (
                     <div key={h.horizon_days} className="rounded-lg border border-border-subtle p-3 text-sm">
                       <p className="text-xs text-charcoal-600">
-                        +{h.horizon_days}d · {h.target_date ? formatDate(h.target_date) : ""}
+                        +{h.horizon_days}d · {formatDate(h.target_date)}
                       </p>
                       <p className="mt-1 font-semibold text-forest-700">
-                        {formatPrice(h.predicted_modal, forecast.unit_code)}
+                        Estimated: {formatPrice(h.estimated_price, forecast.unit_code)}
                       </p>
-                      {h.model_mae && h.baseline_mae && (
+                      {h.typical_backtest_error && (
                         <p className="mt-1 text-xs text-charcoal-500">
-                          MAE ₹{h.model_mae} vs ₹{h.baseline_mae} baseline ({h.held_out_scored} scored)
+                          Typical backtest error: {formatPrice(h.typical_backtest_error, forecast.unit_code)}
                         </p>
                       )}
                     </div>

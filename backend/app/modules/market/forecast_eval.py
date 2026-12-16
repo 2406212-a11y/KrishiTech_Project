@@ -1,25 +1,34 @@
-"""Read-only forecast evaluation for Pune (Pimpri) historical onion prices."""
+"""Read-only forecast evaluation and offline-artifact serving for Pune (Pimpri) onion prices."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.modules.market.dry_run import TARGET_COMMODITY, _resolve_pune_pimpri_market
-from app.modules.market.models import Commodity, Grade, MarketVariety, PriceObservation
-from app.modules.reference.models import Unit
+from app.modules.market.dry_run import (
+    CANONICAL_MARKET_NAME,
+    TARGET_COMMODITY,
+    TARGET_DISTRICT,
+    TARGET_STATE,
+    _resolve_pune_pimpri_market,
+)
+from app.modules.market.models import Commodity, Grade, Market, MarketVariety, PriceObservation
+from app.modules.reference.models import District, State, Unit
 
 HORIZONS = (1, 2, 3, 4, 5, 6, 7)
 ALPHA_GRID = (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 MAX_FRESHNESS_DAYS = 7
 MIN_HELD_OUT_SCORED = 30
+EVAL_ARTIFACT_PATH = Path(__file__).resolve().with_name("pune_onion_eval.json")
 SELECTION_RULE = (
     "Per horizon, choose alpha from ALPHA_GRID minimizing rolling-backtest MAE "
     "on target dates before held_out_start (ties broken toward smaller alpha), "
@@ -65,6 +74,7 @@ class ForecastEvalReport:
             "total_observations": self.total_observations,
             "first_date": self.first_date.isoformat(),
             "last_date": self.last_date.isoformat(),
+            "evaluation_cutoff": self.held_out_end.isoformat(),
             "tuning_window": f"{self.tuning_start.isoformat()}..{self.tuning_end.isoformat()}",
             "held_out_window": f"{self.held_out_start.isoformat()}..{self.held_out_end.isoformat()}",
             "alpha_grid": list(self.alpha_grid),
@@ -72,7 +82,9 @@ class ForecastEvalReport:
             "origins_total": self.origins_total,
             "origins_skipped_stale": self.origins_skipped_stale,
             "as_of_date": self.as_of_date.isoformat(),
-            "latest_report_as_of": self.latest_report_as_of.isoformat() if self.latest_report_as_of else None,
+            "latest_report_as_of": (
+                self.latest_report_as_of.isoformat() if self.latest_report_as_of else None
+            ),
             "as_of_fresh": self.as_of_fresh,
             "rows": [
                 {
@@ -91,6 +103,27 @@ class ForecastEvalReport:
                 for r in self.rows
             ],
         }
+
+
+@dataclass(frozen=True)
+class ArtifactHorizon:
+    horizon_days: int
+    alpha: float
+    held_out_scored: int
+    baseline_mae: Decimal | None
+    model_mae: Decimal | None
+    publish: bool
+
+
+@dataclass(frozen=True)
+class ForecastEvalArtifact:
+    evaluation_cutoff: date
+    horizons: dict[int, ArtifactHorizon]
+
+
+def today_ist() -> date:
+    """Return current calendar date in Asia/Kolkata (end-of-day server clock)."""
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
 
 
 def held_out_window_start(last_date: date) -> date:
@@ -123,10 +156,6 @@ def predict_last_and_ses(
     return latest_price, level
 
 
-def today_ist() -> date:
-    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
-
-
 def evaluate_series(
     observations: Sequence[tuple[date, Decimal]],
     *,
@@ -148,15 +177,12 @@ def evaluate_series(
     tuning_end = hold_start - timedelta(days=1)
     eval_as_of = as_of_date or today_ist()
 
-    # Precompute SES levels up to each origin date for every alpha in the grid,
-    # strictly using only observations dated <= origin.
     origins_total = 0
     origins_skipped_stale = 0
     fresh_origins: list[date] = []
     baseline_at: dict[date, Decimal] = {}
     ses_at: dict[float, dict[date, Decimal]] = {a: {} for a in ALPHA_GRID}
 
-    # Incremental state per alpha maintains exact equivalence to re-running on history <= origin.
     obs_idx = 0
     n_obs = len(sorted_obs)
     latest_obs_date: date | None = None
@@ -194,7 +220,11 @@ def evaluate_series(
         cursor += timedelta(days=1)
 
     latest_as_of = max((d for d, _ in sorted_obs if d <= eval_as_of), default=None)
-    as_of_fresh = latest_as_of is not None and (eval_as_of - latest_as_of).days <= MAX_FRESHNESS_DAYS
+    as_of_fresh = (
+        eval_as_of >= last_date
+        and latest_as_of is not None
+        and (eval_as_of - latest_as_of).days <= MAX_FRESHNESS_DAYS
+    )
 
     rows: list[HorizonDecision] = []
     for h in HORIZONS:
@@ -216,7 +246,9 @@ def evaluate_series(
         for a in ALPHA_GRID:
             if not tuning_pairs:
                 continue
-            err_sum = sum((abs(ses_at[a][orig] - actual) for orig, actual in tuning_pairs), Decimal("0"))
+            err_sum = sum(
+                (abs(ses_at[a][orig] - actual) for orig, actual in tuning_pairs), Decimal("0")
+            )
             mae = err_sum / Decimal(len(tuning_pairs))
             if best_tune_mae is None or mae < best_tune_mae:
                 best_tune_mae = mae
@@ -224,28 +256,30 @@ def evaluate_series(
 
         held_count = len(held_out_pairs)
         if held_count > 0:
-            base_mae = (
-                sum((abs(baseline_at[orig] - actual) for orig, actual in held_out_pairs), Decimal("0"))
-                / Decimal(held_count)
-            ).quantize(Decimal("0.01"))
-            mod_mae = (
-                sum((abs(ses_at[best_alpha][orig] - actual) for orig, actual in held_out_pairs), Decimal("0"))
-                / Decimal(held_count)
-            ).quantize(Decimal("0.01"))
+            base_mae_raw = sum(
+                (abs(baseline_at[orig] - actual) for orig, actual in held_out_pairs), Decimal("0")
+            ) / Decimal(held_count)
+            mod_mae_raw = sum(
+                (abs(ses_at[best_alpha][orig] - actual) for orig, actual in held_out_pairs),
+                Decimal("0"),
+            ) / Decimal(held_count)
+            base_mae = base_mae_raw.quantize(Decimal("0.01"))
+            mod_mae = mod_mae_raw.quantize(Decimal("0.01"))
+            # Publication gate compares unrounded MAE strictly.
+            publish = held_count >= MIN_HELD_OUT_SCORED and mod_mae_raw < base_mae_raw
         else:
             base_mae = None
             mod_mae = None
+            publish = False
 
-        publish = (
-            held_count >= MIN_HELD_OUT_SCORED
-            and base_mae is not None
-            and mod_mae is not None
-            and mod_mae < base_mae
-        )
         show_as_of = publish and as_of_fresh
         target_dt: date | None = None
         pred_modal: Decimal | None = None
-        if not publish:
+        if eval_as_of < last_date:
+            freshness_reason = (
+                "Forecast unavailable — evaluation results were not yet available on this date."
+            )
+        elif not publish:
             freshness_reason = "Blocked by publication gate"
         elif not as_of_fresh:
             freshness_reason = "Forecast unavailable — latest report is more than seven days old"
@@ -291,10 +325,168 @@ def evaluate_series(
     )
 
 
+def save_eval_artifact(report: ForecastEvalReport, path: Path = EVAL_ARTIFACT_PATH) -> Path:
+    path.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def load_eval_artifact(path: Path = EVAL_ARTIFACT_PATH) -> ForecastEvalArtifact:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    cutoff = date.fromisoformat(raw["evaluation_cutoff"])
+    horizons: dict[int, ArtifactHorizon] = {}
+    for row in raw["rows"]:
+        h = int(row["horizon_days"])
+        horizons[h] = ArtifactHorizon(
+            horizon_days=h,
+            alpha=float(row["alpha"]),
+            held_out_scored=int(row["held_out_scored"]),
+            baseline_mae=Decimal(row["baseline_mae"]) if row["baseline_mae"] is not None else None,
+            model_mae=Decimal(row["model_mae"]) if row["model_mae"] is not None else None,
+            publish=bool(row["publish"]),
+        )
+    return ForecastEvalArtifact(evaluation_cutoff=cutoff, horizons=horizons)
+
+
+def _is_supported_pune_onion(db: Session, market_id: int, commodity_id: int) -> bool:
+    market = db.get(Market, market_id)
+    commodity = db.get(Commodity, commodity_id)
+    if market is None or commodity is None or commodity.name.strip().lower() != TARGET_COMMODITY.lower():
+        return False
+    state = db.get(State, market.state_id)
+    district = db.get(District, market.district_id) if market.district_id else None
+    return (
+        state is not None
+        and state.name.strip().lower() == TARGET_STATE.lower()
+        and district is not None
+        and district.name.strip().lower() == TARGET_DISTRICT.lower()
+        and market.name.strip().lower() == CANONICAL_MARKET_NAME.lower()
+    )
+
+
+def build_pune_onion_forecast_card(
+    db: Session,
+    *,
+    market_id: int,
+    commodity_id: int,
+    forecast_date: date | None = None,
+    artifact: ForecastEvalArtifact | None = None,
+) -> dict[str, Any]:
+    """Serve the 7-day forecast card using the saved offline evaluation artifact."""
+    eval_date = forecast_date or today_ist()
+    quintal = db.scalar(select(Unit).where(Unit.code == "QUINTAL"))
+    grade = db.scalar(select(Grade).where(Grade.code == "Unspecified"))
+    variety = db.scalar(
+        select(MarketVariety).where(
+            MarketVariety.commodity_id == commodity_id,
+            MarketVariety.name == "Unspecified",
+        )
+    )
+
+    obs: list[tuple[date, Decimal]] = []
+    if quintal is not None and grade is not None and variety is not None:
+        rows = db.execute(
+            select(PriceObservation.reported_date, PriceObservation.modal_price)
+            .where(
+                PriceObservation.market_id == market_id,
+                PriceObservation.commodity_id == commodity_id,
+                PriceObservation.variety_id == variety.id,
+                PriceObservation.grade_id == grade.id,
+                PriceObservation.unit_id == quintal.id,
+                PriceObservation.reported_date <= eval_date,
+                PriceObservation.modal_price.is_not(None),
+            )
+            .order_by(PriceObservation.reported_date.asc())
+        ).all()
+        obs = [(d, p) for d, p in rows if p is not None]
+
+    latest_date_iso = obs[-1][0].isoformat() if obs else None
+    latest_price_str = str(obs[-1][1]) if obs else None
+
+    if not _is_supported_pune_onion(db, market_id, commodity_id):
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "Forecast unavailable for this market and commodity",
+            "forecast_date": eval_date.isoformat(),
+            "latest_reported_date": latest_date_iso,
+            "latest_reported_price": latest_price_str,
+            "unit_code": "QUINTAL",
+            "horizons": [],
+        }
+
+    eval_art = artifact or load_eval_artifact()
+    if eval_date < eval_art.evaluation_cutoff:
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "Forecast unavailable — evaluation results were not yet available on this date.",
+            "forecast_date": eval_date.isoformat(),
+            "latest_reported_date": latest_date_iso,
+            "latest_reported_price": latest_price_str,
+            "unit_code": "QUINTAL",
+            "horizons": [],
+        }
+
+    if not obs or (eval_date - obs[-1][0]).days > MAX_FRESHNESS_DAYS:
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "Forecast unavailable — latest report is more than seven days old",
+            "forecast_date": eval_date.isoformat(),
+            "latest_reported_date": latest_date_iso,
+            "latest_reported_price": latest_price_str,
+            "unit_code": "QUINTAL",
+            "horizons": [],
+        }
+
+    eligible: list[dict[str, Any]] = []
+    for h in HORIZONS:
+        spec = eval_art.horizons.get(h)
+        if spec is None or not spec.publish:
+            continue
+        preds = predict_last_and_ses(obs, eval_date, spec.alpha)
+        if preds is None:
+            continue
+        estimated_price = preds[1].quantize(Decimal("0.01"))
+        eligible.append(
+            {
+                "horizon_days": h,
+                "target_date": (eval_date + timedelta(days=h)).isoformat(),
+                "estimated_price": str(estimated_price),
+                "typical_backtest_error": str(spec.model_mae) if spec.model_mae is not None else None,
+                "held_out_scored": spec.held_out_scored,
+                "baseline_mae": str(spec.baseline_mae) if spec.baseline_mae is not None else None,
+            }
+        )
+
+    if not eligible:
+        return {
+            "available": False,
+            "status": "unavailable",
+            "reason": "Forecast unavailable — no horizon passed publication thresholds.",
+            "forecast_date": eval_date.isoformat(),
+            "latest_reported_date": latest_date_iso,
+            "latest_reported_price": latest_price_str,
+            "unit_code": "QUINTAL",
+            "horizons": [],
+        }
+
+    return {
+        "available": True,
+        "status": "available",
+        "reason": None,
+        "forecast_date": eval_date.isoformat(),
+        "latest_reported_date": latest_date_iso,
+        "latest_reported_price": latest_price_str,
+        "unit_code": "QUINTAL",
+        "horizons": eligible,
+    }
+
+
 def load_pune_onion_observations(db: Session) -> list[tuple[date, Decimal]]:
     """Load verified Pune (Pimpri) Onion modal prices in Rs./Quintal sorted by date."""
     market = _resolve_pune_pimpri_market(db)
-    commodity = db.scalar(select(Commodity).where(Commodity.name == TARGET_COMMODITY))
+    commodity = db.scalar(select(Commodity).where(func.lower(Commodity.name) == TARGET_COMMODITY.lower()))
     quintal = db.scalar(select(Unit).where(Unit.code == "QUINTAL"))
     grade = db.scalar(select(Grade).where(Grade.code == "Unspecified"))
     if commodity is None or quintal is None or grade is None:

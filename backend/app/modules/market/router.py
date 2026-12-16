@@ -191,83 +191,15 @@ def price_series(
 def price_forecast_card(
     commodity: int,
     market: int,
-    as_of: date | None = None,
     _: AuthContext = Depends(get_auth),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    rows = db.execute(
-        select(PriceObservation.reported_date, PriceObservation.modal_price, Unit.code)
-        .join(Unit, Unit.id == PriceObservation.unit_id)
-        .where(
-            PriceObservation.market_id == market,
-            PriceObservation.commodity_id == commodity,
-            PriceObservation.modal_price.is_not(None),
-        )
-        .order_by(PriceObservation.reported_date.asc())
-    ).all()
-    # Deduplicate by date if multiple varieties/grades exist; keep QUINTAL first if present.
-    by_date: dict[date, tuple[Decimal, str]] = {}
-    for rep_date, modal, ucode in rows:
-        if modal is None:
-            continue
-        if rep_date not in by_date or ucode == "QUINTAL":
-            by_date[rep_date] = (modal, ucode)
-
-    obs = [(d, p) for d, (p, _) in sorted(by_date.items())]
-    unit_code = next((u for _, u in by_date.values()), "QUINTAL")
-    eval_as_of = as_of or forecast_eval.today_ist()
-    if len(obs) < 2:
-        return {
-            "available": False,
-            "reason": "Forecast unavailable — insufficient historical observations.",
-            "as_of_date": eval_as_of.isoformat(),
-            "latest_reported_date": obs[-1][0].isoformat() if obs else None,
-            "unit_code": unit_code,
-            "horizons": [],
-        }
-
-    report = forecast_eval.evaluate_series(obs, as_of_date=eval_as_of)
-    latest_iso = report.latest_report_as_of.isoformat() if report.latest_report_as_of else None
-    if not report.as_of_fresh:
-        return {
-            "available": False,
-            "reason": "Forecast unavailable — latest report is more than seven days old",
-            "as_of_date": report.as_of_date.isoformat(),
-            "latest_reported_date": latest_iso,
-            "unit_code": unit_code,
-            "horizons": [],
-        }
-
-    qualified = [r for r in report.rows if r.show_as_of and r.predicted_modal is not None]
-    if not qualified:
-        return {
-            "available": False,
-            "reason": "Forecast unavailable — no horizon met accuracy and sample thresholds.",
-            "as_of_date": report.as_of_date.isoformat(),
-            "latest_reported_date": latest_iso,
-            "unit_code": unit_code,
-            "horizons": [],
-        }
-
-    return {
-        "available": True,
-        "reason": None,
-        "as_of_date": report.as_of_date.isoformat(),
-        "latest_reported_date": latest_iso,
-        "unit_code": unit_code,
-        "horizons": [
-            {
-                "horizon_days": r.horizon_days,
-                "target_date": r.target_date.isoformat() if r.target_date else None,
-                "predicted_modal": str(r.predicted_modal),
-                "alpha": r.alpha,
-                "held_out_scored": r.held_out_scored,
-                "baseline_mae": str(r.baseline_mae) if r.baseline_mae is not None else None,
-                "model_mae": str(r.model_mae) if r.model_mae is not None else None,
-            }
-            for r in qualified
-        ],
-    }
+    return forecast_eval.build_pune_onion_forecast_card(
+        db,
+        market_id=market,
+        commodity_id=commodity,
+        forecast_date=forecast_eval.today_ist(),
+    )
 
 
 @router.get("/prices/compare")
