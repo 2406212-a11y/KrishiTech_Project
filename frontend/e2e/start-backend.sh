@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../backend"
 export DATABASE_URL="${E2E_DATABASE_URL:-postgresql+psycopg://kt:kt_local_only@localhost:5432/kt_e2e}"
 case "$DATABASE_URL" in *neon.tech*) echo "refusing to use Neon for e2e" >&2; exit 1;; esac
-export APP_ENV=test EMAIL_MODE=console CORS_ORIGINS=http://localhost:3000 APP_BASE_URL=http://localhost:3000
+export APP_ENV=test EMAIL_MODE=console CORS_ORIGINS=http://localhost:3000 APP_BASE_URL=http://localhost:3000 REGISTER_LIMIT_IP_PER_HOUR=1000
 DB_NAME="${DATABASE_URL##*/}"
 ADMIN_URL="${DATABASE_URL%/*}/postgres"
 .venv/bin/python - "$ADMIN_URL" "$DB_NAME" <<'PY'

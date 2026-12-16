@@ -67,7 +67,7 @@ test("buyer registers unverified and cannot open the farmer area", async ({ page
   await page.getByRole("button", { name: "Create buyer account" }).click();
   await expect(page).toHaveURL(at("/buyer"));
   await expect(page.getByText("Verification not started")).toBeVisible();
-  await expect(page.getByText("What you can do while we check")).toBeVisible();
+  await expect(page.getByText("Verification required to contact farmers")).toBeVisible();
   await page.goto("/farmer");
   await expect(page).toHaveURL(at("/buyer"));
   await page.goto("/admin");
