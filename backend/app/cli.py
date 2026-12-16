@@ -21,7 +21,9 @@ from app.modules.identity import service
 from app.modules.market.dry_run import (
     DryRunError,
     dry_run_pune_onion_csv,
+    ensure_pune_pimpri_market,
     format_dry_run_summary,
+    import_pune_onion_csv,
 )
 from app.modules.platform.audit import RequestMeta
 from app.modules.reference.seed import seed_reference
@@ -87,6 +89,39 @@ def dry_run_pune_onion(
         typer.echo(json.dumps(summary.to_dict(), indent=2))
     else:
         typer.echo(format_dry_run_summary(summary))
+
+
+@cli.command("seed-pune-market")
+def seed_pune_market() -> None:
+    """Idempotently create Maharashtra -> Pune -> Pune (Pimpri) market and alias."""
+    with get_sessionmaker()() as db:
+        try:
+            mkt = ensure_pune_pimpri_market(db)
+            db.commit()
+        except DryRunError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+    typer.echo(f"Market ready: {mkt.name} (id={mkt.id})")
+
+
+@cli.command("import-pune-onion")
+def import_pune_onion(
+    csv_path: Path = typer.Argument(..., help="Path to the local historical AGMARKNET CSV file"),
+) -> None:
+    """Import Maharashtra / Pune / Pune (Pimpri) / Onion prices idempotently."""
+    with get_sessionmaker()() as db:
+        try:
+            res = import_pune_onion_csv(db, csv_path)
+        except DryRunError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(1) from exc
+    typer.echo(
+        f"market={res.market_name} (id={res.market_id}) "
+        f"observations_inserted={res.observations_inserted} "
+        f"observations_existing={res.observations_existing} "
+        f"provenance_inserted={res.provenance_inserted} provenance_skipped={res.provenance_skipped} "
+        f"date_range={res.dry_run.first_date}..{res.dry_run.last_date}"
+    )
 
 
 if __name__ == "__main__":

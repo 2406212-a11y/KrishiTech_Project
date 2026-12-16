@@ -4,10 +4,18 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
 from app.cli import cli
-from app.modules.market.dry_run import DryRunError, dry_run_pune_onion_csv
+from app.modules.market.dry_run import (
+    DryRunError,
+    dry_run_pune_onion_csv,
+    ensure_pune_pimpri_market,
+    import_pune_onion_csv,
+)
+from app.modules.market.models import Market, PriceObservation, PriceProvenance
 
 HEADER = (
     "state,district,market,commodity group,commodity,date,"
@@ -115,3 +123,81 @@ def test_dry_run_errors_on_missing_columns_and_empty_target_slice(tmp_path: Path
     res = runner.invoke(cli, ["dry-run-pune-onion", str(empty_slice_csv)])
     assert res.exit_code == 1
     assert "No target rows matched" in res.output
+
+
+def test_dry_run_handles_header_whitespace_and_rejects_zero_valid(tmp_path: Path) -> None:
+    padded_header = (
+        " state , district , market , commodity group , commodity , "
+        "date , arrival quantity , arrival unit , modal price , price unit , source_file "
+    )
+    padded_csv = _write_csv(
+        tmp_path,
+        "padded.csv",
+        [padded_header, _row(rep_date="15-01-2021", price="1750")],
+    )
+    summary = dry_run_pune_onion_csv(padded_csv)
+    assert summary.valid_rows == 1
+    assert summary.valid_distinct_dates == 1
+
+    zero_valid_csv = _write_csv(
+        tmp_path,
+        "zero_valid.csv",
+        [HEADER, _row(rep_date="15-01-2021", price="")],
+    )
+    with pytest.raises(DryRunError, match="No valid observations remain"):
+        dry_run_pune_onion_csv(zero_valid_csv)
+
+
+def test_import_pune_onion_is_idempotent_and_atomic(tmp_path: Path, db: Session) -> None:
+    # Unresolved market blocks import cleanly without partial writes
+    existing_market = db.scalar(select(Market).where(Market.name == "Pune (Pimpri)"))
+    if existing_market is not None:
+        db.delete(existing_market)
+        db.commit()
+
+    clean_csv = _write_csv(
+        tmp_path,
+        "clean.csv",
+        [
+            HEADER,
+            _row(rep_date="15-01-2021", price="1400.0", source="mh_2021.csv"),
+            _row(rep_date="15-01-2021", price="1400", source="mh_2021.csv"),
+            _row(rep_date="01-12-2026", price="3500", source="mh_2026.csv"),
+        ],
+    )
+    with pytest.raises(DryRunError, match="could not be resolved"):
+        import_pune_onion_csv(db, clean_csv)
+    assert db.scalar(select(func.count(PriceObservation.id))) == 0
+
+    # Create seed market and verify conflict blocks import with 0 partial writes
+    ensure_pune_pimpri_market(db)
+    db.commit()
+
+    conflict_csv = _write_csv(
+        tmp_path,
+        "conflict.csv",
+        [
+            HEADER,
+            _row(rep_date="15-01-2021", price="1400", source="a.csv"),
+            _row(rep_date="15-01-2021", price="1600", source="b.csv"),
+        ],
+    )
+    with pytest.raises(DryRunError, match="conflicting modal prices"):
+        import_pune_onion_csv(db, conflict_csv)
+    assert db.scalar(select(func.count(PriceObservation.id))) == 0
+
+    # First clean import writes 2 observations & 2 provenance rows (exact duplicate collapsed)
+    first = import_pune_onion_csv(db, clean_csv)
+    assert first.observations_inserted == 2
+    assert first.observations_existing == 0
+    assert first.provenance_inserted == 2
+    assert first.provenance_skipped == 0
+
+    # Second run adds 0 observations and 0 duplicate provenance records
+    second = import_pune_onion_csv(db, clean_csv)
+    assert second.observations_inserted == 0
+    assert second.observations_existing == 2
+    assert second.provenance_inserted == 0
+    assert second.provenance_skipped == 2
+    assert db.scalar(select(func.count(PriceObservation.id))) == 2
+    assert db.scalar(select(func.count(PriceProvenance.id))) == 2
