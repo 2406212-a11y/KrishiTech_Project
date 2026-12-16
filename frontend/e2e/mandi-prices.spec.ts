@@ -173,7 +173,7 @@ test("mandi page fresh fixture distinguishes reported price from predictions and
   await page.screenshot({ path: testInfo.outputPath("forecast-card-fresh.png"), fullPage: true });
 });
 
-test("filter switch ignores slow stale responses and keeps history visible if forecast fails", async ({
+test("filter switch clears old prices, renders history while forecast is pending or failed, and ignores late responses", async ({
   page,
 }) => {
   await registerFarmerAndStubRefs(page);
@@ -183,10 +183,47 @@ test("filter switch ignores slow stale responses and keeps history visible if fo
     releaseOldPune = resolve;
   });
 
-  await page.route("**/api/v1/prices/latest*", (route) => {
-    const market = new URL(route.request().url()).searchParams.get("market");
-    const rows = market === "2" ? [...LASALGAON_SERIES].reverse() : [...PUNE_SERIES].reverse();
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+  let releaseLasalgaonLatest!: () => void;
+  const lasalgaonLatestGate = new Promise<void>((resolve) => {
+    releaseLasalgaonLatest = resolve;
+  });
+
+  let releaseLasalgaonForecast!: () => void;
+  const lasalgaonForecastGate = new Promise<void>((resolve) => {
+    releaseLasalgaonForecast = resolve;
+  });
+
+  let markPuneFulfilled!: () => void;
+  const puneFulfilled = new Promise<void>((resolve) => {
+    markPuneFulfilled = resolve;
+  });
+
+  let lasalgaonLatestCount = 0;
+
+  await page.route("**/api/v1/prices/latest*", async (route) => {
+    const url = new URL(route.request().url());
+    const market = url.searchParams.get("market");
+    if (market === "2") {
+      lasalgaonLatestCount += 1;
+      if (lasalgaonLatestCount === 1) {
+        await lasalgaonLatestGate;
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "latest_error", message: "Could not load market prices." } }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([...LASALGAON_SERIES].reverse()),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([...PUNE_SERIES].reverse()),
+    });
   });
 
   await page.route("**/api/v1/prices/series*", async (route) => {
@@ -210,12 +247,15 @@ test("filter switch ignores slow stale responses and keeps history visible if fo
     const market = new URL(route.request().url()).searchParams.get("market");
     if (market === "1") {
       await oldPuneGate;
-      return route.fulfill({
+      await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(FRESH_PUNE_FORECAST),
       });
+      markPuneFulfilled();
+      return;
     }
+    await lasalgaonForecastGate;
     return route.fulfill({
       status: 500,
       contentType: "application/json",
@@ -226,21 +266,39 @@ test("filter switch ignores slow stale responses and keeps history visible if fo
   await page.goto("/farmer/prices");
   await expect(page.getByLabel("Market")).toContainText("Lasalgaon");
 
-  // Select Pune (slow response held by oldPuneGate), then immediately switch to Lasalgaon
+  // Wait for initial Pune series/forecast to finish? No, initial load uses market=1 too, so hold after initial or select market=1:
+  // Trigger selection A (Pune), then immediately switch to Lasalgaon while Lasalgaon latest is gated
   await page.getByLabel("Market").selectOption("1");
-  await page.getByLabel("Commodity").selectOption("1");
   await page.getByLabel("Market").selectOption("2");
 
-  // Lasalgaon history & reported price load even though its forecast request returned 500
+  // Old prices cleared immediately and loading state shown while Lasalgaon latest is pending
+  await expect(page.getByText("₹3,500/quintal")).toHaveCount(0);
+  await expect(page.getByText("Loading market prices...")).toBeVisible();
+
+  // Fail Lasalgaon latest -> clear error shown and old prices stay cleared
+  releaseLasalgaonLatest();
+  await expect(page.locator("#main").getByRole("alert")).toContainText("Could not load market prices.");
+  await expect(page.getByText("₹3,500/quintal")).toHaveCount(0);
+
+  // Switch Commodity -> Lasalgaon latest + series succeed while forecast is held open
+  await page.getByLabel("Commodity").selectOption("1");
   await expect(page.getByText("2 historical observations")).toBeVisible();
   await expect(page.getByText("₹2,600/quintal").first()).toBeVisible();
-  await expect(page.getByText("Forecast unavailable right now.")).toBeVisible();
+  await expect(page.getByText("Loading 7-day forecast...")).toBeVisible();
 
-  // Release delayed Pune responses and confirm Lasalgaon stays intact
+  // Fail Lasalgaon forecast -> chart & reported prices stay visible, forecast card shows unavailable
+  releaseLasalgaonForecast();
+  await expect(page.getByText("Forecast unavailable right now.")).toBeVisible();
+  await expect(page.getByText("2 historical observations")).toBeVisible();
+  await expect(page.getByText("₹2,600/quintal").first()).toBeVisible();
+
+  // Release delayed Pune responses and wait for explicit route fulfillment event
   releaseOldPune();
-  await page.waitForTimeout(300);
+  await puneFulfilled;
+
   await expect(page.getByText("2 historical observations")).toBeVisible();
   await expect(page.getByText("₹2,600/quintal").first()).toBeVisible();
   await expect(page.getByText("Forecast unavailable right now.")).toBeVisible();
   await expect(page.getByText("Simple Exponential Smoothing")).toHaveCount(0);
+  await expect(page.getByText("₹3,500/quintal")).toHaveCount(0);
 });

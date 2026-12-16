@@ -71,6 +71,9 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
   const [prices, setPrices] = useState<PriceObs[]>([]);
   const [series, setSeries] = useState<PriceObs[]>([]);
   const [forecast, setForecast] = useState<ForecastCardData | null>(null);
+  const [loadingPrices, setLoadingPrices] = useState<boolean>(true);
+  const [loadingForecast, setLoadingForecast] = useState<boolean>(false);
+  const [pricesError, setPricesError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
   useEffect(() => {
@@ -95,8 +98,12 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
       const seq = ++requestIdRef.current;
       const isStale = () => signal.aborted || requestIdRef.current !== seq;
 
-      setForecast(null);
+      setPrices([]);
       setSeries([]);
+      setForecast(null);
+      setPricesError(null);
+      setLoadingPrices(true);
+      setLoadingForecast(false);
 
       try {
         const qs = new URLSearchParams();
@@ -106,47 +113,61 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
         const obs = await api<PriceObs[]>(`/prices/latest${query}`, { signal });
         if (isStale()) return;
         setPrices(obs);
+        setLoadingPrices(false);
 
         const targetCommodity = commodityId || (obs[0] ? String(obs[0].commodity_id) : "");
         const targetMarket = marketId || (obs[0] ? String(obs[0].market_id) : "");
         if (!targetCommodity || !targetMarket) {
-          setSeries([]);
-          setForecast(null);
           return;
         }
 
-        const [seriesRes, forecastRes] = await Promise.allSettled([
-          api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`, { signal }),
-          api<ForecastCardData>(
-            `/prices/forecast-card?commodity=${targetCommodity}&market=${targetMarket}`,
-            { signal },
-          ),
-        ]);
-        if (isStale()) return;
-
-        if (seriesRes.status === "fulfilled") {
-          setSeries(seriesRes.value);
-        } else {
-          setSeries([]);
-          toast.error("Could not load historical price chart.");
-        }
-
-        if (forecastRes.status === "fulfilled") {
-          setForecast(forecastRes.value);
-        } else {
-          setForecast({
-            available: false,
-            status: "unavailable",
-            reason: "Forecast unavailable right now.",
-            forecast_date: "",
-            latest_reported_date: null,
-            latest_reported_price: null,
-            unit_code: "QUINTAL",
-            horizons: [],
+        void api<PriceObs[]>(`/prices/series?commodity=${targetCommodity}&market=${targetMarket}`, { signal })
+          .then((s) => {
+            if (!isStale()) setSeries(s);
+          })
+          .catch(() => {
+            if (!isStale()) {
+              setSeries([]);
+              toast.error("Could not load historical price chart.");
+            }
           });
-        }
+
+        setLoadingForecast(true);
+        void api<ForecastCardData>(
+          `/prices/forecast-card?commodity=${targetCommodity}&market=${targetMarket}`,
+          { signal },
+        )
+          .then((fc) => {
+            if (!isStale()) {
+              setForecast(fc);
+              setLoadingForecast(false);
+            }
+          })
+          .catch(() => {
+            if (!isStale()) {
+              setForecast({
+                available: false,
+                status: "unavailable",
+                reason: "Forecast unavailable right now.",
+                forecast_date: "",
+                latest_reported_date: null,
+                latest_reported_price: null,
+                unit_code: "QUINTAL",
+                horizons: [],
+              });
+              setLoadingForecast(false);
+            }
+          });
       } catch {
-        if (!isStale()) toast.error("Could not load market prices.");
+        if (!isStale()) {
+          setPrices([]);
+          setSeries([]);
+          setForecast(null);
+          setLoadingPrices(false);
+          setLoadingForecast(false);
+          setPricesError("Could not load market prices.");
+          toast.error("Could not load market prices.");
+        }
       }
     },
     [marketId, commodityId],
@@ -159,16 +180,75 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
   }, [load]);
 
   function handleMarketChange(nextMarket: string) {
-    setForecast(null);
+    setPrices([]);
     setSeries([]);
+    setForecast(null);
+    setPricesError(null);
+    setLoadingPrices(true);
     setMarketId(nextMarket);
   }
 
   function handleCommodityChange(nextCommodity: string) {
-    setForecast(null);
+    setPrices([]);
     setSeries([]);
+    setForecast(null);
+    setPricesError(null);
+    setLoadingPrices(true);
     setCommodityId(nextCommodity);
   }
+
+  const forecastCard = (loadingForecast || forecast) && (
+    <Card className={prices.length === 0 ? "mb-5" : undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>7-day price forecast</CardTitle>
+        <Badge tone={forecast?.available ? "success" : "neutral"}>
+          {loadingForecast
+            ? "Loading"
+            : forecast?.available
+              ? "Simple Exponential Smoothing"
+              : "Unavailable"}
+        </Badge>
+      </div>
+      {loadingForecast ? (
+        <p className="mt-2 text-sm text-charcoal-600">Loading 7-day forecast...</p>
+      ) : (
+        forecast && (
+          <>
+            {forecast.latest_reported_price && forecast.latest_reported_date && (
+              <p className="mt-2 text-sm text-charcoal-700">
+                Latest reported price:{" "}
+                <strong className="text-charcoal-900">
+                  {formatPrice(forecast.latest_reported_price, forecast.unit_code)}
+                </strong>{" "}
+                on {formatDate(forecast.latest_reported_date)}
+              </p>
+            )}
+            {forecast.available ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {forecast.horizons.map((h) => (
+                  <div key={h.horizon_days} className="rounded-lg border border-border-subtle p-3 text-sm">
+                    <p className="text-xs text-charcoal-600">
+                      +{h.horizon_days}d · {formatDate(h.target_date)}
+                    </p>
+                    <p className="mt-1 font-semibold text-forest-700">
+                      Estimated: {formatPrice(h.estimated_price, forecast.unit_code)}
+                    </p>
+                    {h.typical_backtest_error && (
+                      <p className="mt-1 text-xs text-charcoal-500">
+                        Typical backtest error: {formatPrice(h.typical_backtest_error, forecast.unit_code)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-charcoal-700">{forecast.reason}</p>
+            )}
+          </>
+        )
+      )}
+    </Card>
+  );
 
   return (
     <>
@@ -210,17 +290,19 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
         </div>
       </Card>
 
-      {forecast && prices.length === 0 && (
-        <Card className="mb-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>7-day price forecast</CardTitle>
-            <Badge tone="neutral">Unavailable</Badge>
-          </div>
-          <p className="mt-2 text-sm text-charcoal-700">{forecast.reason}</p>
-        </Card>
-      )}
+      {prices.length === 0 && forecastCard}
 
-      {prices.length === 0 ? (
+      {loadingPrices ? (
+        <Card>
+          <p className="text-sm text-charcoal-600">Loading market prices...</p>
+        </Card>
+      ) : pricesError ? (
+        <Card>
+          <p role="alert" className="text-sm text-danger-700">
+            {pricesError}
+          </p>
+        </Card>
+      ) : prices.length === 0 ? (
         <Card>
           <EmptyState
             title="No reported mandi prices yet"
@@ -250,46 +332,7 @@ export function MandiPricesView({ title, eyebrow }: { title: string; eyebrow: st
               </div>
             </Card>
           )}
-          {forecast && (
-            <Card>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>7-day price forecast</CardTitle>
-                <Badge tone={forecast.available ? "success" : "neutral"}>
-                  {forecast.available ? "Simple Exponential Smoothing" : "Unavailable"}
-                </Badge>
-              </div>
-              {forecast.latest_reported_price && forecast.latest_reported_date && (
-                <p className="mt-2 text-sm text-charcoal-700">
-                  Latest reported price:{" "}
-                  <strong className="text-charcoal-900">
-                    {formatPrice(forecast.latest_reported_price, forecast.unit_code)}
-                  </strong>{" "}
-                  on {formatDate(forecast.latest_reported_date)}
-                </p>
-              )}
-              {forecast.available ? (
-                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {forecast.horizons.map((h) => (
-                    <div key={h.horizon_days} className="rounded-lg border border-border-subtle p-3 text-sm">
-                      <p className="text-xs text-charcoal-600">
-                        +{h.horizon_days}d · {formatDate(h.target_date)}
-                      </p>
-                      <p className="mt-1 font-semibold text-forest-700">
-                        Estimated: {formatPrice(h.estimated_price, forecast.unit_code)}
-                      </p>
-                      {h.typical_backtest_error && (
-                        <p className="mt-1 text-xs text-charcoal-500">
-                          Typical backtest error: {formatPrice(h.typical_backtest_error, forecast.unit_code)}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-sm text-charcoal-700">{forecast.reason}</p>
-              )}
-            </Card>
-          )}
+          {forecastCard}
           <Card>
             <CardTitle>Latest reported prices</CardTitle>
             <div className="mt-3 divide-y divide-border-subtle">
