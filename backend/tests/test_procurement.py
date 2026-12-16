@@ -540,3 +540,146 @@ def test_order_cancellation_releases_lots_and_guards_state(client: TestClient, d
         json={"status": "cancelled", "reason": "Too late"},
     )
     assert after_handover.status_code == 409
+
+
+def test_concurrent_cancellation_and_handover_lock_lots_deterministically(
+    client: TestClient, db: Session
+) -> None:
+    from app.modules.identity.models import AppUser, BuyerProfile
+
+    state_id, dist_id, acre_id, kg_id, _, tomato_id = _setup_ref(db)
+    farmer = TestClient(client.app, base_url="http://testserver")
+    register_farmer(farmer, phone="9876511005")
+    farmer_id = farmer.get("/api/v1/auth/me").json()["id"]
+    farm_id = farmer.post(
+        "/api/v1/farms",
+        headers=csrf(farmer),
+        json={"name": "Lock Farm", "state_id": state_id, "district_id": dist_id},
+    ).json()["id"]
+    plot_id = farmer.post(
+        f"/api/v1/farms/{farm_id}/plots",
+        headers=csrf(farmer),
+        json={"name": "Lock Plot", "area": "1.0", "area_unit_id": acre_id},
+    ).json()["id"]
+    cycle_id = farmer.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(farmer),
+        json={
+            "plot_id": plot_id,
+            "crop_id": tomato_id,
+            "sowing_date": str(date.today() - timedelta(days=30)),
+            "cultivated_area": "1.0",
+            "area_unit_id": acre_id,
+        },
+    ).json()["id"]
+    harvest = farmer.post(
+        f"/api/v1/crop-cycles/{cycle_id}/harvest-events",
+        headers=csrf(farmer),
+        json={
+            "harvest_date": str(date.today()),
+            "lots": [
+                {"quantity": "100", "unit_id": kg_id},
+                {"quantity": "100", "unit_id": kg_id},
+            ],
+        },
+    ).json()
+    lot_a_id = harvest["lots"][0]["id"]
+    lot_b_id = harvest["lots"][1]["id"]
+
+    orders: list[str] = []
+    for idx, qty in ((1, "50"), (2, "65")):
+        b = TestClient(client.app, base_url="http://testserver")
+        register_buyer(b, email=f"lock-b{idx}@example.com")
+        u = db.scalar(select(AppUser).where(AppUser.email == f"lock-b{idx}@example.com"))
+        assert u is not None
+        bp = db.scalar(select(BuyerProfile).where(BuyerProfile.user_id == u.id))
+        assert bp is not None
+        bp.verification_status = "verified"
+        db.commit()
+        off = b.post(
+            "/api/v1/offers",
+            headers=csrf(b),
+            json={
+                "farmer_id": farmer_id,
+                "crop_id": tomato_id,
+                "crop_cycle_id": cycle_id,
+                "quantity": qty,
+                "unit_id": kg_id,
+                "price_per_unit": "25",
+                "price_unit_id": kg_id,
+                "delivery_from": str(date.today()),
+                "delivery_to": str(date.today() + timedelta(days=5)),
+            },
+        ).json()["id"]
+        orders.append(farmer.post(f"/api/v1/offers/{off}/accept", headers=csrf(farmer)).json()["id"])
+
+    order1_id, order2_id = orders
+
+    # Reserve from the same two lots in opposite allocation order
+    for order_id, allocs in (
+        (order1_id, ((lot_a_id, "30"), (lot_b_id, "20"))),
+        (order2_id, ((lot_b_id, "40"), (lot_a_id, "25"))),
+    ):
+        for lot_id, qty in allocs:
+            assert (
+                farmer.post(
+                    f"/api/v1/orders/{order_id}/allocations",
+                    headers=csrf(farmer),
+                    json={"lot_id": lot_id, "quantity": qty},
+                ).status_code
+                == 201
+            )
+        assert (
+            farmer.post(
+                f"/api/v1/orders/{order_id}/status",
+                headers=csrf(farmer),
+                json={"status": "ready_for_pickup"},
+            ).status_code
+            == 200
+        )
+
+    results: dict[str, int] = {}
+    lock = threading.Lock()
+    barrier = threading.Barrier(2)
+
+    def run_handover() -> None:
+        c = TestClient(client.app, base_url="http://testserver")
+        login(c, "9876511005")
+        barrier.wait(timeout=5)
+        r = c.post(
+            f"/api/v1/orders/{order1_id}/status",
+            headers=csrf(c),
+            json={"status": "in_transit"},
+        )
+        with lock:
+            results["handover"] = r.status_code
+
+    def run_cancel() -> None:
+        c = TestClient(client.app, base_url="http://testserver")
+        login(c, "9876511005")
+        barrier.wait(timeout=5)
+        r = c.post(
+            f"/api/v1/orders/{order2_id}/status",
+            headers=csrf(c),
+            json={"status": "cancelled", "reason": "Concurrent cancel test"},
+        )
+        with lock:
+            results["cancel"] = r.status_code
+
+    t1 = threading.Thread(target=run_handover)
+    t2 = threading.Thread(target=run_cancel)
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+
+    assert results == {"handover": 200, "cancel": 200}
+
+    lots = {lot["id"]: lot for lot in farmer.get("/api/v1/produce-lots").json()}
+    assert Decimal(lots[lot_a_id]["reserved_quantity"]) == Decimal("0")
+    assert Decimal(lots[lot_a_id]["dispatched_quantity"]) == Decimal("30")
+    assert Decimal(lots[lot_a_id]["available_quantity"]) == Decimal("70")
+
+    assert Decimal(lots[lot_b_id]["reserved_quantity"]) == Decimal("0")
+    assert Decimal(lots[lot_b_id]["dispatched_quantity"]) == Decimal("20")
+    assert Decimal(lots[lot_b_id]["available_quantity"]) == Decimal("80")

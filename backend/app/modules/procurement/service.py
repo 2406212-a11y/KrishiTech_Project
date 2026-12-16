@@ -1029,6 +1029,26 @@ def release_allocation(
     return alloc
 
 
+def _locked_reserved_lots(
+    db: Session, order: ProcurementOrder
+) -> tuple[list[LotAllocation], dict[uuid.UUID, ProduceLot]]:
+    """Lock an order's reserved produce lots in deterministic lot_id order."""
+    reserved = sorted(
+        (alloc for alloc in order.allocations if alloc.status == "reserved"),
+        key=lambda alloc: (alloc.lot_id, alloc.id),
+    )
+    lot_ids = sorted({alloc.lot_id for alloc in reserved})
+    if not lot_ids:
+        return reserved, {}
+    lots = {
+        lot.id: lot
+        for lot in db.scalars(
+            select(ProduceLot).where(ProduceLot.id.in_(lot_ids)).order_by(ProduceLot.id).with_for_update()
+        )
+    }
+    return reserved, lots
+
+
 def transition_order_status(
     db: Session, ctx: AuthContext, order_id: uuid.UUID, data: OrderStatusIn, meta: RequestMeta
 ) -> ProcurementOrder:
@@ -1054,18 +1074,18 @@ def transition_order_status(
     elif target == "in_transit":
         if not is_farmer or prev != "ready_for_pickup":
             raise AppError(409, "invalid_order_transition", "Order must be ready for pickup before dispatch.")
-        for alloc in order.allocations:
-            if alloc.status == "reserved":
-                lot = db.scalar(select(ProduceLot).where(ProduceLot.id == alloc.lot_id).with_for_update())
-                if lot:
-                    lot.reserved_quantity = max(Decimal("0"), lot.reserved_quantity - alloc.quantity)
-                    lot.dispatched_quantity += alloc.quantity
-                    lot.status = (
-                        "depleted"
-                        if lot.available_quantity <= 0 and lot.reserved_quantity == 0
-                        else lot.status
-                    )
-                alloc.status = "dispatched"
+        reserved, lots = _locked_reserved_lots(db, order)
+        for alloc in reserved:
+            lot = lots.get(alloc.lot_id)
+            if lot:
+                lot.reserved_quantity = max(Decimal("0"), lot.reserved_quantity - alloc.quantity)
+                lot.dispatched_quantity += alloc.quantity
+                lot.status = (
+                    "depleted"
+                    if lot.available_quantity <= 0 and lot.reserved_quantity == 0
+                    else lot.status
+                )
+            alloc.status = "dispatched"
         order.dispatched_quantity = order.allocated_quantity
     elif target == "delivered":
         if not is_buyer or prev != "in_transit":
@@ -1097,17 +1117,17 @@ def transition_order_status(
         if not reason:
             raise AppError(422, "cancel_reason_required", "Provide a reason for cancelling the order.")
         order.cancel_reason = reason
-        for alloc in order.allocations:
-            if alloc.status == "reserved":
-                lot = db.scalar(select(ProduceLot).where(ProduceLot.id == alloc.lot_id).with_for_update())
-                if lot:
-                    lot.reserved_quantity = max(Decimal("0"), lot.reserved_quantity - alloc.quantity)
-                    lot.status = (
-                        "available"
-                        if lot.reserved_quantity == 0 and lot.dispatched_quantity == 0
-                        else "partially_reserved"
-                    )
-                alloc.status = "released"
+        reserved, lots = _locked_reserved_lots(db, order)
+        for alloc in reserved:
+            lot = lots.get(alloc.lot_id)
+            if lot:
+                lot.reserved_quantity = max(Decimal("0"), lot.reserved_quantity - alloc.quantity)
+                lot.status = (
+                    "available"
+                    if lot.reserved_quantity == 0 and lot.dispatched_quantity == 0
+                    else "partially_reserved"
+                )
+            alloc.status = "released"
         order.allocated_quantity = Decimal("0")
         data = data.model_copy(update={"reason": reason})
     elif target == "disputed" and prev not in ("in_transit", "delivered"):
