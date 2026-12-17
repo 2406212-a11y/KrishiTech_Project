@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
@@ -27,7 +27,7 @@ type CycleDetail = PlannerCycle & {
   harvested_quantity_base: string;
   harvested_base_kind: string | null;
   status: string;
-  updates: Array<{ id: string; update_date: string; stage: string; notes: string | null }>;
+  updates: Array<{ id: string; update_date: string; stage: string; notes: string | null; photo_media_ids: string[] }>;
   harvest_events: Array<{
     id: string;
     sequence_no: number;
@@ -59,6 +59,12 @@ export default function CropCycleDetailPage() {
 
   const [stage, setStage] = useState("vegetative");
   const [notes, setNotes] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [uploadedMediaId, setUploadedMediaId] = useState<string | null>(null);
+  const [progressError, setProgressError] = useState<string | null>(null);
+  const [savingUpdate, setSavingUpdate] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [harvestDate, setHarvestDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [lotQty, setLotQty] = useState("");
@@ -86,15 +92,81 @@ export default function CropCycleDetailPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
+
+  function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setProgressError(null);
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    const allowed = new Set(["image/jpeg", "image/jpg", "image/png"]);
+    if (!allowed.has(file.type.toLowerCase())) {
+      setProgressError("Please choose a JPG or PNG image.");
+      e.target.value = "";
+      return;
+    }
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoFile(file);
+    setPhotoPreviewUrl(URL.createObjectURL(file));
+    setUploadedMediaId(null);
+  }
+
+  function handleRemovePhoto() {
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    setPhotoFile(null);
+    setPhotoPreviewUrl(null);
+    setUploadedMediaId(null);
+    setProgressError(null);
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  }
+
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
+    if (savingUpdate) return;
+    setSavingUpdate(true);
+    setProgressError(null);
     try {
-      await api(`/crop-cycles/${id}/updates`, { method: "POST", json: { stage, notes: notes || null } });
+      let mediaId = uploadedMediaId;
+      if (photoFile && !mediaId) {
+        const contentType = photoFile.type.toLowerCase() === "image/jpg" ? "image/jpeg" : photoFile.type.toLowerCase();
+        const up = await api<{ media_id: string }>("/media/upload-url", {
+          method: "POST",
+          json: {
+            purpose: "crop_photo",
+            content_type: contentType,
+            size_bytes: photoFile.size || 1,
+          },
+        });
+        await api(`/media/${up.media_id}/upload`, {
+          method: "PUT",
+          body: photoFile,
+        });
+        await api(`/media/${up.media_id}/complete`, { method: "POST" });
+        mediaId = up.media_id;
+        setUploadedMediaId(mediaId);
+      }
+
+      await api(`/crop-cycles/${id}/updates`, {
+        method: "POST",
+        json: {
+          stage,
+          notes: notes || null,
+          photo_media_ids: mediaId ? [mediaId] : [],
+        },
+      });
       toast.success("Progress update recorded.");
       setNotes("");
+      handleRemovePhoto();
       await load();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to record update.");
+      const msg = err instanceof ApiError ? err.message : "Failed to record update.";
+      setProgressError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingUpdate(false);
     }
   }
 
@@ -173,22 +245,85 @@ export default function CropCycleDetailPage() {
               </select>
             </div>
             <div>
-              <Label>Notes</Label>
-              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observations, field condition..." />
+              <Label htmlFor="progress-notes">Notes</Label>
+              <Input
+                id="progress-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Observations, field condition..."
+              />
             </div>
-            <Button type="submit" className="self-start">
-              Add update
+            <div>
+              <Label htmlFor="progress-photo">Photo (optional, JPG or PNG)</Label>
+              <input
+                ref={photoInputRef}
+                id="progress-photo"
+                type="file"
+                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                onChange={handlePhotoChange}
+                disabled={savingUpdate}
+                className="mt-1 block w-full text-sm text-charcoal-700 file:mr-3 file:rounded-lg file:border file:border-border-strong file:bg-sand-50 file:px-3 file:py-2 file:text-sm file:font-medium"
+              />
+              {photoPreviewUrl && photoFile && (
+                <div className="mt-3 flex items-center gap-3 rounded-xl border border-border-subtle bg-sand-50 p-2.5">
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Selected crop progress photo"
+                    className="h-16 w-16 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium text-charcoal-900">{photoFile.name}</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="mt-1.5"
+                      onClick={handleRemovePhoto}
+                      disabled={savingUpdate}
+                    >
+                      Remove photo
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+            {progressError && (
+              <p role="alert" className="text-sm font-medium text-terracotta-700">
+                {progressError}
+              </p>
+            )}
+            <Button type="submit" className="self-start" disabled={savingUpdate}>
+              {savingUpdate ? "Saving..." : "Add update"}
             </Button>
           </form>
 
           <div className="mt-5 divide-y divide-border-subtle">
             {cycle.updates.map((u) => (
-              <div key={u.id} className="py-2.5 text-sm">
-                <div className="flex justify-between">
+              <div key={u.id} className="py-3 text-sm">
+                <div className="flex justify-between gap-2">
                   <span className="font-medium">{u.stage.replace(/_/g, " ")}</span>
                   <span className="text-charcoal-500">{u.update_date}</span>
                 </div>
-                {u.notes && <p className="text-charcoal-600">{u.notes}</p>}
+                {u.notes && <p className="mt-1 text-charcoal-600">{u.notes}</p>}
+                {u.photo_media_ids?.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {u.photo_media_ids.map((mid) => (
+                      <a
+                        key={mid}
+                        href={`/api/v1/media/${mid}/content`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-lg border border-border-subtle"
+                      >
+                        <img
+                          src={`/api/v1/media/${mid}/content`}
+                          alt={`Crop progress on ${u.update_date}`}
+                          className="h-28 w-28 object-cover sm:h-32 sm:w-32"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
