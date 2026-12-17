@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
+from functools import cache
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -52,33 +54,39 @@ admin_only = require_role("admin")
 farmer_only = require_role("farmer")
 
 
-def _obs_out(o: PriceObservation, db: Session) -> PriceObservationOut:
-    mkt = db.get(Market, o.market_id)
-    st = db.get(State, mkt.state_id) if mkt else None
-    comm = db.get(Commodity, o.commodity_id)
-    var = db.get(MarketVariety, o.variety_id)
-    gr = db.get(Grade, o.grade_id)
-    unit = db.get(Unit, o.unit_id)
-    src = db.get(DataSource, o.first_source_id)
-    return PriceObservationOut(
-        id=o.id,
-        market_id=o.market_id,
-        market_name=mkt.name if mkt else "",
-        state_name=st.name if st else "",
-        commodity_id=o.commodity_id,
-        commodity_name=comm.name if comm else "",
-        variety_name=var.name if var else "Unspecified",
-        grade_code=gr.code if gr else "Unspecified",
-        unit_code=unit.code if unit else "",
-        reported_date=o.reported_date,
-        min_price=o.min_price,
-        max_price=o.max_price,
-        modal_price=o.modal_price,
-        quality_flags=o.quality_flags,
-        source_name=src.name if src else "",
-        source_count=o.source_count,
-        is_simulated=o.is_simulated,
-    )
+def _observations_out(rows: Iterable[PriceObservation], db: Session) -> list[PriceObservationOut]:
+    # Session identities are weakly held. Reuse each (model, id) only for this response.
+    get = cache(db.get)
+
+    def _obs_out(o: PriceObservation) -> PriceObservationOut:
+        mkt = get(Market, o.market_id)
+        st = get(State, mkt.state_id) if mkt else None
+        comm = get(Commodity, o.commodity_id)
+        var = get(MarketVariety, o.variety_id)
+        gr = get(Grade, o.grade_id)
+        unit = get(Unit, o.unit_id)
+        src = get(DataSource, o.first_source_id)
+        return PriceObservationOut(
+            id=o.id,
+            market_id=o.market_id,
+            market_name=mkt.name if mkt else "",
+            state_name=st.name if st else "",
+            commodity_id=o.commodity_id,
+            commodity_name=comm.name if comm else "",
+            variety_name=var.name if var else "Unspecified",
+            grade_code=gr.code if gr else "Unspecified",
+            unit_code=unit.code if unit else "",
+            reported_date=o.reported_date,
+            min_price=o.min_price,
+            max_price=o.max_price,
+            modal_price=o.modal_price,
+            quality_flags=o.quality_flags,
+            source_name=src.name if src else "",
+            source_count=o.source_count,
+            is_simulated=o.is_simulated,
+        )
+
+    return [_obs_out(o) for o in rows]
 
 
 def _job_out(j: DataImportJob, db: Session) -> ImportJobOut:
@@ -163,7 +171,7 @@ def latest_prices(
     if market is not None:
         stmt = stmt.where(PriceObservation.market_id == market)
     rows = list(db.scalars(stmt.order_by(PriceObservation.reported_date.desc()).limit(50)))
-    return [_obs_out(o, db) for o in rows]
+    return _observations_out(rows, db)
 
 
 @router.get("/prices/series", response_model=list[PriceObservationOut])
@@ -184,7 +192,7 @@ def price_series(
         stmt = stmt.where(PriceObservation.reported_date >= from_date)
     if to_date:
         stmt = stmt.where(PriceObservation.reported_date <= to_date)
-    return [_obs_out(o, db) for o in db.scalars(stmt)]
+    return _observations_out(db.scalars(stmt), db)
 
 
 @router.get("/prices/forecast-card")
@@ -219,9 +227,7 @@ def compare_markets(
         stmt = stmt.where(PriceObservation.reported_date >= from_date)
     if to_date:
         stmt = stmt.where(PriceObservation.reported_date <= to_date)
-    rows = [
-        _obs_out(o, db) for o in db.scalars(stmt.order_by(PriceObservation.reported_date.desc()).limit(200))
-    ]
+    rows = _observations_out(db.scalars(stmt.order_by(PriceObservation.reported_date.desc()).limit(200)), db)
     return {"observations": rows}
 
 
