@@ -74,7 +74,7 @@ def _validate_media_ids(
             raise AppError(422, "invalid_media", "One or more attached photos could not be found.")
         if expected_purpose is not None and m.purpose != expected_purpose:
             raise AppError(422, "invalid_media_purpose", "Attached file must be a crop photo.")
-        if m.sha256 is None:
+        if expected_purpose is not None and m.sha256 is None:
             raise AppError(422, "incomplete_media_upload", "Photo upload has not been completed yet.")
 
 

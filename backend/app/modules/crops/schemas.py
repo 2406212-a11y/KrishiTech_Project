@@ -207,7 +207,7 @@ class HarvestLotIn(BaseModel):
     variety_text: str | None = Field(default=None, max_length=120)
     quality_notes: str | None = Field(default=None, max_length=500)
     storage_location: str | None = Field(default=None, max_length=200)
-    photo_media_ids: list[uuid.UUID] = Field(default_factory=list, max_length=1)
+    photo_media_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
 class HarvestEventIn(BaseModel):

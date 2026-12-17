@@ -91,6 +91,7 @@ class CropAvailability(Base):
     location_level: Mapped[str] = mapped_column(Text, nullable=False, server_default="district")
     show_farmer_name: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     show_photos: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    shared_photo_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
     show_progress: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="draft")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

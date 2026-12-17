@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
+import { BuyerPhotoGallery } from "@/components/kt/availability-photos";
+import { useAuth } from "@/lib/auth";
 import { EmptyState } from "@/components/kt/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
 
 type Avail = {
+  show_photos: boolean;
   id: string;
   crop_id: number;
   crop_name: string;
@@ -28,6 +31,7 @@ type Avail = {
 };
 
 export default function BuyerDiscoverPage() {
+  const { me } = useAuth();
   const [items, setItems] = useState<Avail[]>([]);
   const [offerTarget, setOfferTarget] = useState<Avail | null>(null);
   const [qty, setQty] = useState("");
@@ -129,6 +133,9 @@ export default function BuyerDiscoverPage() {
                 Est. {a.quantity_estimate} {a.unit_code} · {a.expected_from} to {a.expected_to}
               </p>
               {a.farmer_name && <p className="text-xs text-charcoal-500">Farmer: {a.farmer_name}</p>}
+              {a.show_photos && (me?.buyer?.verification_status === "verified"
+                ? <BuyerPhotoGallery key={a.id} availabilityId={a.id} />
+                : <p className="mt-2 text-xs">Buyer verification is required to view shared crop photos.</p>)}
               <Button size="sm" className="mt-3" disabled={sending} onClick={() => {
                 setQty(a.quantity_estimate);
                 setPrice(a.expected_price_per_unit ?? "");

@@ -51,6 +51,7 @@ class AvailabilityCreate(BaseModel):
     location_level: Literal["district", "taluka", "village"] = "district"
     show_farmer_name: bool = False
     show_photos: bool = False
+    shared_photo_ids: list[uuid.UUID] = Field(default_factory=list, max_length=12)
     show_progress: bool = True
     season_label: str | None = Field(default=None, max_length=40)
     publish: bool = False
@@ -58,6 +59,8 @@ class AvailabilityCreate(BaseModel):
 
 class AvailabilityPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    show_photos: bool | None = None
+    shared_photo_ids: list[uuid.UUID] | None = Field(default=None, max_length=12)
     expected_from: date | None = None
     expected_to: date | None = None
     quantity_estimate: Decimal | None = Field(default=None, gt=0)
@@ -70,6 +73,8 @@ class AvailabilityPatch(BaseModel):
 
 
 class AvailabilityOut(BaseModel):
+    show_photos: bool = False
+    shared_photo_ids: list[uuid.UUID] = Field(default_factory=list)
     id: uuid.UUID
     crop_cycle_id: uuid.UUID
     season_label: str | None

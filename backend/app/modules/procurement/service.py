@@ -31,6 +31,7 @@ from app.modules.procurement.models import (
     OrderStatusEvent,
     ProcurementOrder,
 )
+from app.modules.procurement.photos import validate_selection
 from app.modules.procurement.schemas import (
     AvailabilityCreate,
     AvailabilityPatch,
@@ -195,6 +196,7 @@ def create_availability(
         location_level=data.location_level,
         show_farmer_name=data.show_farmer_name,
         show_photos=data.show_photos,
+        shared_photo_ids=validate_selection(db, cycle.id, ctx.user.id, data.shared_photo_ids),
         show_progress=data.show_progress,
         status="published" if data.publish else "draft",
         published_at=now if data.publish else None,
@@ -223,6 +225,10 @@ def patch_availability(
     if avail is None:
         raise not_found("Availability not found.")
     ensure_owner(avail.farmer_id, ctx, admin_can_read=False)
+    if data.shared_photo_ids is not None:
+        avail.shared_photo_ids = validate_selection(
+            db, avail.crop_cycle_id, avail.farmer_id, data.shared_photo_ids
+        )
     if (data.expected_to or avail.expected_to) < (data.expected_from or avail.expected_from):
         raise AppError(422, "invalid_harvest_window", "Harvest end date must be on or after the start date.")
     for field in (
@@ -234,6 +240,7 @@ def patch_availability(
         "quality_notes",
         "location_level",
         "show_farmer_name",
+        "show_photos",
     ):
         val = getattr(data, field)
         if val is not None:

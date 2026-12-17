@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # provider modes (Phase 2 ships mock adapters only)
     storage_mode: Literal["local", "r2"] = "local"
     storage_local_dir: str = "./var/storage"
+    r2_account_id: str = Field(default="", pattern=r"^(?:[a-fA-F0-9]{32})?$")
+    r2_access_key_id: str = ""
+    r2_secret_access_key: SecretStr = SecretStr("")
+    r2_bucket: str = ""
     datagov_mode: Literal["off", "mock", "live"] = "off"
     weather_mode: Literal["mock", "live"] = "mock"
     llm_mode: Literal["mock", "anthropic"] = "mock"
@@ -68,6 +72,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
+        r2_settings = (
+            self.r2_account_id,
+            self.r2_access_key_id,
+            self.r2_secret_access_key.get_secret_value(),
+            self.r2_bucket,
+        )
+        if self.storage_mode == "r2" and not all(r2_settings):
+            raise ValueError(
+                "R2 storage requires R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET"
+            )
         if self.app_env == "production":
             problems = []
             if not self.session_cookie_secure:

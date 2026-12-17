@@ -14,6 +14,10 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
 from app.core.config import Settings, get_settings
 
 
@@ -197,6 +201,46 @@ class LocalStorage:
         return self._path(key).exists()
 
 
+class R2Storage:
+    """Private object storage behind the existing authenticated media routes."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.bucket = settings.r2_bucket
+        self.client = boto3.client(
+            "s3",
+            endpoint_url=f"https://{settings.r2_account_id}.r2.cloudflarestorage.com",
+            region_name="auto",
+            aws_access_key_id=settings.r2_access_key_id,
+            aws_secret_access_key=settings.r2_secret_access_key.get_secret_value(),
+            config=Config(
+                request_checksum_calculation="when_required",
+                response_checksum_validation="when_required",
+            ),
+        )
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
+
+    def get(self, key: str) -> bytes:
+        try:
+            response = self.client.get_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound"}:
+                raise FileNotFoundError(key) from exc
+            raise
+        with response["Body"] as body:
+            return body.read()
+
+    def exists(self, key: str) -> bool:
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound"}:
+                return False
+            raise
+        return True
+
+
 # ---------------------------------------------------------------- factory
 def whatsapp(s: Settings | None = None) -> WhatsAppSender:
     s = s or get_settings()
@@ -242,7 +286,7 @@ def storage(s: Settings | None = None) -> ObjectStorage:
     s = s or get_settings()
     if s.storage_mode == "local":
         return LocalStorage(s.storage_local_dir)
-    raise ProviderNotConfigured("Storage", s.storage_mode, "Phase 3 (Cloudflare R2)")
+    return R2Storage(s)
 
 
 def tts_server_enabled(s: Settings | None = None) -> bool:
