@@ -139,7 +139,7 @@ class ProgressUpdateIn(BaseModel):
     stage: StageType
     notes: str | None = Field(default=None, max_length=2000)
     observations: list[ObservationIn] = Field(default_factory=list)
-    photo_media_ids: list[uuid.UUID] = Field(default_factory=list)
+    photo_media_ids: list[uuid.UUID] = Field(default_factory=list, max_length=1)
     source_channel: Literal["web", "whatsapp", "assistant"] = "web"
 
 

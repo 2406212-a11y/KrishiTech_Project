@@ -625,3 +625,111 @@ def test_estimate_preserves_quantities_and_catalogue_variety_lifecycle(
     assert changed.json()["variety_name"] == "Bhima Super"
     detail2 = client.get(f"/api/v1/crop-cycles/{cycle_id}").json()
     assert detail2["harvest_suggestion"]["available"] is False
+
+
+def test_progress_update_rejects_other_farmer_wrong_purpose_and_unfinished_photo(
+    client: TestClient, db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "storage_local_dir", str(tmp_path))
+    state_id, dist_id, acre_id, _, _, _, paddy_id = _ref_ids(db)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        b"\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    )
+
+    # Farmer B uploads and completes a crop_photo
+    register_farmer(client, phone="9876500091")
+    other_req = client.post(
+        "/api/v1/media/upload-url",
+        headers=csrf(client),
+        json={"purpose": "crop_photo", "content_type": "image/png", "size_bytes": len(png_bytes)},
+    )
+    assert other_req.status_code == 201
+    other_media_id = other_req.json()["media_id"]
+    up_other = client.put(f"/api/v1/media/{other_media_id}/upload", headers=csrf(client), content=png_bytes)
+    assert up_other.status_code == 200
+    assert client.post(f"/api/v1/media/{other_media_id}/complete", headers=csrf(client)).status_code == 200
+    client.post("/api/v1/auth/logout", headers=csrf(client))
+
+    # Farmer A sets up a crop cycle
+    register_farmer(client, phone="9876500092")
+    _, plot_id = _create_farm_and_plot(client, state_id, dist_id, acre_id)
+    cycle_id = client.post(
+        "/api/v1/crop-cycles",
+        headers=csrf(client),
+        json={
+            "plot_id": plot_id,
+            "crop_id": paddy_id,
+            "sowing_date": str(date.today() - timedelta(days=15)),
+            "cultivated_area": "1.0",
+            "area_unit_id": acre_id,
+        },
+    ).json()["id"]
+
+    # Farmer A uploads a verification_doc (wrong purpose) and an unfinished crop_photo
+    doc_id = client.post(
+        "/api/v1/media/upload-url",
+        headers=csrf(client),
+        json={"purpose": "verification_doc", "content_type": "image/png", "size_bytes": len(png_bytes)},
+    ).json()["media_id"]
+    assert (
+        client.put(f"/api/v1/media/{doc_id}/upload", headers=csrf(client), content=png_bytes).status_code
+        == 200
+    )
+    assert client.post(f"/api/v1/media/{doc_id}/complete", headers=csrf(client)).status_code == 200
+
+    unfinished_id = client.post(
+        "/api/v1/media/upload-url",
+        headers=csrf(client),
+        json={"purpose": "crop_photo", "content_type": "image/png", "size_bytes": len(png_bytes)},
+    ).json()["media_id"]
+    up_unfinished = client.put(
+        f"/api/v1/media/{unfinished_id}/upload", headers=csrf(client), content=png_bytes
+    )
+    assert up_unfinished.status_code == 200
+
+    # Rejects another farmer's photo
+    r_other = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/updates",
+        headers=csrf(client),
+        json={"stage": "vegetative", "notes": "Other farmer photo", "photo_media_ids": [other_media_id]},
+    )
+    assert r_other.status_code == 422
+    assert r_other.json()["error"]["code"] == "invalid_media"
+
+    # Rejects wrong media purpose
+    r_purpose = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/updates",
+        headers=csrf(client),
+        json={"stage": "vegetative", "notes": "Wrong purpose", "photo_media_ids": [doc_id]},
+    )
+    assert r_purpose.status_code == 422
+    assert r_purpose.json()["error"]["code"] == "invalid_media_purpose"
+
+    # Rejects unfinished upload
+    r_unfinished = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/updates",
+        headers=csrf(client),
+        json={"stage": "vegetative", "notes": "Not completed", "photo_media_ids": [unfinished_id]},
+    )
+    assert r_unfinished.status_code == 422
+    assert r_unfinished.json()["error"]["code"] == "incomplete_media_upload"
+
+    # Text-only update works
+    r_text = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/updates",
+        headers=csrf(client),
+        json={"stage": "vegetative", "notes": "Text only check"},
+    )
+    assert r_text.status_code == 201
+    assert r_text.json()["photo_media_ids"] == []
+
+    # Completing the photo allows saving it with the update
+    assert client.post(f"/api/v1/media/{unfinished_id}/complete", headers=csrf(client)).status_code == 200
+    r_photo = client.post(
+        f"/api/v1/crop-cycles/{cycle_id}/updates",
+        headers=csrf(client),
+        json={"stage": "flowering", "notes": "First flowers", "photo_media_ids": [unfinished_id]},
+    )
+    assert r_photo.status_code == 201
+    assert r_photo.json()["photo_media_ids"] == [unfinished_id]

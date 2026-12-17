@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/kt/page-header";
+import { ListingPhotoEditor, PhotoPicker } from "@/components/kt/availability-photos";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -12,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
 
 type Cycle = { id: string; crop_name: string; farm_name: string; status: string };
-type Avail = { id: string; crop_name: string; expected_from: string; expected_to: string; quantity_estimate: string; unit_code: string; status: string };
+type Avail = { id: string; crop_cycle_id: string; show_photos: boolean; shared_photo_ids: string[]; crop_name: string; expected_from: string; expected_to: string; quantity_estimate: string; unit_code: string; status: string };
 type Opp = {
   id: string;
   overall_score: string;
@@ -27,6 +28,7 @@ export default function FarmerOpportunitiesPage() {
   const [units, setUnits] = useState<Array<{ id: number; code: string; kind: string; confirmed: boolean }>>([]);
 
   const [cycleId, setCycleId] = useState("");
+  const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
   const [unitId, setUnitId] = useState<number | "">("");
   const [qty, setQty] = useState("500");
   const [from, setFrom] = useState(() => new Date().toISOString().slice(0, 10));
@@ -69,6 +71,8 @@ export default function FarmerOpportunitiesPage() {
           quantity_estimate: Number(qty),
           quantity_unit_id: Number(unitId),
           publish: true,
+          show_photos: selectedPhotos.length > 0,
+          shared_photo_ids: selectedPhotos,
         },
       });
       toast.success("Availability published.");
@@ -106,7 +110,7 @@ export default function FarmerOpportunitiesPage() {
         <form onSubmit={publish} className="mt-3 grid gap-3 sm:grid-cols-5">
           <div>
             <Label>Crop cycle</Label>
-            <select className="h-11 w-full rounded-[10px] border border-border-strong bg-white px-3 text-sm" value={cycleId} onChange={(e) => setCycleId(e.target.value)} required>
+            <select className="h-11 w-full rounded-[10px] border border-border-strong bg-white px-3 text-sm" value={cycleId} onChange={(e) => { setCycleId(e.target.value); setSelectedPhotos([]); }} required>
               {cycles.map((c) => <option key={c.id} value={c.id}>{c.crop_name} ({c.farm_name})</option>)}
             </select>
           </div>
@@ -127,6 +131,9 @@ export default function FarmerOpportunitiesPage() {
           <div>
             <Label>To</Label>
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} required />
+          </div>
+          <div className="sm:col-span-5">
+            {cycleId && <PhotoPicker key={cycleId} cycleId={cycleId} selected={selectedPhotos} onChange={setSelectedPhotos} />}
           </div>
           <div className="sm:col-span-5">
             <Button type="submit">Publish availability</Button>
@@ -156,6 +163,7 @@ export default function FarmerOpportunitiesPage() {
                   </form>
                 ) : <Button size="sm" variant="secondary" className="w-fit" disabled={savingEstimate}
                   onClick={() => setEditing(a.id)}>Revise estimate</Button>)}
+                <ListingPhotoEditor key={`${a.id}-${a.show_photos}-${a.shared_photo_ids.join()}`} listing={a} onSaved={load} />
               </div>
             ))}
           </div>

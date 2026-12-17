@@ -55,15 +55,27 @@ def today_ist() -> date:
     return datetime.now(IST).date()
 
 
-def _validate_media_ids(db: Session, ctx: AuthContext, media_ids: list[uuid.UUID]) -> None:
+def _validate_media_ids(
+    db: Session,
+    ctx: AuthContext,
+    media_ids: list[uuid.UUID],
+    *,
+    expected_purpose: str | None = None,
+    owner_user_id: uuid.UUID | None = None,
+) -> None:
     if not media_ids:
         return
     rows = list(db.scalars(select(MediaAsset).where(MediaAsset.id.in_(media_ids))))
     found = {m.id: m for m in rows if m.deleted_at is None}
+    expected_owner = owner_user_id or ctx.user.id
     for mid in media_ids:
         m = found.get(mid)
-        if m is None or (not ctx.is_admin and m.owner_user_id != ctx.user.id):
+        if m is None or (not ctx.is_admin and m.owner_user_id != expected_owner):
             raise AppError(422, "invalid_media", "One or more attached photos could not be found.")
+        if expected_purpose is not None and m.purpose != expected_purpose:
+            raise AppError(422, "invalid_media_purpose", "Attached file must be a crop photo.")
+        if expected_purpose is not None and m.sha256 is None:
+            raise AppError(422, "incomplete_media_upload", "Photo upload has not been completed yet.")
 
 
 def _pick_calendar(
@@ -498,7 +510,13 @@ def add_progress_update(
 ) -> CropProgressUpdate:
     cycle = get_crop_cycle(db, ctx, cycle_id)
     ensure_owner(cycle.farmer_id, ctx, admin_can_read=False)
-    _validate_media_ids(db, ctx, data.photo_media_ids)
+    _validate_media_ids(
+        db,
+        ctx,
+        data.photo_media_ids,
+        expected_purpose="crop_photo",
+        owner_user_id=cycle.farmer_id,
+    )
 
     if corrects_update_id is not None:
         orig = db.get(CropProgressUpdate, corrects_update_id)

@@ -16,6 +16,7 @@ dependencies = [
     "phonenumbers>=8.13,<9",
     "typer>=0.13,<0.14",
     "httpx>=0.28,<0.29",
+    "boto3>=1.36,<2",
 ]
 
 [project.optional-dependencies]

@@ -38,6 +38,7 @@ from app.modules.procurement.models import (
     OrderChangeRequest,
     ProcurementOrder,
 )
+from app.modules.procurement.photos import cycle_photos
 from app.modules.procurement.schemas import (
     AllocateLotIn,
     AvailabilityCreate,
@@ -87,6 +88,8 @@ def _avail_out(av: CropAvailability, db: Session, *, viewer_role: str = "farmer"
 
     show_identity = viewer_role == "farmer" or av.show_farmer_name
     return AvailabilityOut(
+        show_photos=av.show_photos,
+        shared_photo_ids=av.shared_photo_ids if viewer_role == "farmer" else [],
         id=av.id,
         crop_cycle_id=av.crop_cycle_id,
         season_label=av.season_label,
@@ -110,6 +113,32 @@ def _avail_out(av: CropAvailability, db: Session, *, viewer_role: str = "farmer"
         published_at=av.published_at,
         last_confirmed_at=av.last_confirmed_at,
     )
+
+
+@router.get("/crop-cycles/{cycle_id}/shareable-photos")
+def shareable_photos(
+    cycle_id: uuid.UUID, ctx: AuthContext = Depends(farmer_only), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    cycle = db.get(CropCycle, cycle_id)
+    if cycle is None or cycle.farmer_id != ctx.user.id:
+        raise not_found()
+    return [{"id": p.id, "uploaded_at": p.created_at} for p in cycle_photos(db, cycle.id, ctx.user.id)]
+
+
+@router.get("/availability/{avail_id}/photos")
+def listing_photos(
+    avail_id: uuid.UUID, ctx: AuthContext = Depends(require_verified_buyer), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    listing = db.get(CropAvailability, avail_id)
+    if listing is None or listing.status != "published":
+        raise not_found()
+    if not listing.show_photos:
+        return []
+    return [
+        {"id": p.id, "uploaded_at": p.created_at}
+        for p in cycle_photos(db, listing.crop_cycle_id, listing.farmer_id)
+        if str(p.id) in listing.shared_photo_ids
+    ]
 
 
 def _req_out(req: BuyerRequirement, db: Session) -> RequirementOut:

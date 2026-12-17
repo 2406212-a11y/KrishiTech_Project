@@ -146,7 +146,11 @@ def get_media_asset(db: Session, ctx: AuthContext, media_id: uuid.UUID) -> Media
     if asset is None or asset.deleted_at is not None:
         raise not_found("Media not found.")
     if not ctx.is_admin and asset.owner_user_id != ctx.user.id:
-        raise not_found("Media not found.")
+        from app.modules.procurement.photos import shared_with_buyers
+
+        buyer = ctx.user.buyer_profile
+        if buyer is None or buyer.verification_status != "verified" or not shared_with_buyers(db, asset):
+            raise not_found("Media not found.")
     return asset
 
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.errors import not_found
 from app.integrations.providers import storage
 from app.modules.identity.deps import AuthContext, get_auth
 from app.modules.media import service
@@ -73,8 +74,13 @@ def get_media_content(
     media_id: uuid.UUID, ctx: AuthContext = Depends(get_auth), db: Session = Depends(get_db)
 ) -> Response:
     asset = service.get_media_asset(db, ctx, media_id)
-    data = storage(get_settings()).get(asset.storage_key)
-    return Response(content=data, media_type=asset.content_type)
+    try:
+        data = storage(get_settings()).get(asset.storage_key)
+    except FileNotFoundError:
+        raise not_found("Media file is no longer available.") from None
+    return Response(
+        content=data, media_type=asset.content_type, headers={"Cache-Control": "private, no-store"}
+    )
 
 
 @router.delete("/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
