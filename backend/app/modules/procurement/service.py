@@ -1088,9 +1088,7 @@ def transition_order_status(
                 lot.reserved_quantity = max(Decimal("0"), lot.reserved_quantity - alloc.quantity)
                 lot.dispatched_quantity += alloc.quantity
                 lot.status = (
-                    "depleted"
-                    if lot.available_quantity <= 0 and lot.reserved_quantity == 0
-                    else lot.status
+                    "depleted" if lot.available_quantity <= 0 and lot.reserved_quantity == 0 else lot.status
                 )
             alloc.status = "dispatched"
         order.dispatched_quantity = order.allocated_quantity

@@ -6,13 +6,14 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.db import get_engine
 from app.modules.identity.service import create_admin
 from app.modules.market.models import PriceObservation, PriceProvenance, PriceQuarantineRecord
-from tests.helpers import csrf, login
+from tests.helpers import csrf, login, make_admin
 
 
 def _upload_csv(client: TestClient, csv_text: str) -> str:
@@ -119,6 +120,56 @@ def test_import_quarantine_dedupe_release_and_rules(
     c3 = a1.post(f"/api/v1/admin/imports/{j3['id']}/commit", headers=csrf(a1)).json()
     assert c3["rows_rejected_by_rule"] == 1
     assert db.scalar(select(func.count(PriceQuarantineRecord.id))) == 2  # preserved, never deleted
+
+
+def test_price_series_history_and_inclusive_dates(
+    client: TestClient, db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "storage_local_dir", str(tmp_path))
+    make_admin(db, "series@example.com")
+    assert login(client, "series@example.com").status_code == 200
+    for source, days in [("agmarknet_import", [4, 1, 2]), ("manual_daily_upload", [3])]:
+        lines = ["state,district,market,commodity,arrival_date,min_price,max_price,modal_price,unit"]
+        for day in days:
+            lines.append(f"Maharashtra,Pune,Pune(Pimpri),Onion,2026-10-0{day},1000,2000,{day+1500},QUINTAL")
+        job = client.post(
+            "/api/v1/admin/imports",
+            headers=csrf(client),
+            json={"media_id": _upload_csv(client, "\n".join(lines)), "source_code": source},
+        ).json()
+        result = client.post(f"/api/v1/admin/imports/{job['id']}/commit", headers=csrf(client))
+        assert result.json()["rows_new"] == len(days)
+
+    obs = db.scalars(select(PriceObservation)).first()
+    assert obs is not None
+    params = {"market": obs.market_id, "commodity": obs.commodity_id}
+    path = "/api/v1/prices/series"
+    statements: list[str] = []
+
+    def record_sql(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", record_sql)
+    try:
+        full = client.get(path, params=params)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", record_sql)
+    assert full.status_code == 200
+    # Two auth queries, one series query, six shared references and two distinct sources.
+    assert len(statements) <= 11
+    rows = full.json()
+    historical = "AGMARKNET Historical Import"
+    assert [
+        (r["reported_date"], Decimal(r["modal_price"]), r["source_name"], r["source_count"]) for r in rows
+    ] == [
+        ("2026-10-01", 1501, historical, 1),
+        ("2026-10-02", 1502, historical, 1),
+        ("2026-10-03", 1503, "Manual Daily Price Upload", 1),
+        ("2026-10-04", 1504, historical, 1),
+    ]
+    filtered = client.get(path, params={**params, "from": "2026-10-02", "to": "2026-10-03"})
+    assert filtered.status_code == 200
+    assert filtered.json() == rows[1:3]
 
 
 def test_datagov_sync_and_forecast_gate(

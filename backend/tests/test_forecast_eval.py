@@ -53,9 +53,7 @@ def _seed_pune_onion(db: Session, *, end_date: date = date(2026, 12, 1)) -> tupl
                 unit_id=quintal.id,
                 reported_date=d,
                 modal_price=(
-                    Decimal("3500")
-                    if d == date(2026, 12, 1)
-                    else Decimal(str(rng.randint(1800, 2200)))
+                    Decimal("3500") if d == date(2026, 12, 1) else Decimal(str(rng.randint(1800, 2200)))
                 ),
                 first_source_id=agm.id,
                 source_count=1,

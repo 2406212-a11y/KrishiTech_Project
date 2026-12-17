@@ -226,9 +226,7 @@ def _scan_pune_onion_csv(csv_path: Path) -> tuple[DryRunSummary, list[tuple[date
         if len(by_date_price[d]) > 1
     ]
     clean_records = [
-        (d, next(iter(by_date_price[d].values()))[0])
-        for d in dates_sorted
-        if len(by_date_price[d]) == 1
+        (d, next(iter(by_date_price[d].values()))[0]) for d in dates_sorted if len(by_date_price[d]) == 1
     ]
 
     summary = DryRunSummary(
@@ -313,9 +311,7 @@ def _resolve_pune_pimpri_market(db: Session) -> Market:
         alias = db.scalar(
             select(MarketAlias).where(
                 MarketAlias.state_id == state.id,
-                func.lower(MarketAlias.raw_name).in_(
-                    [TARGET_MARKET.lower(), CANONICAL_MARKET_NAME.lower()]
-                ),
+                func.lower(MarketAlias.raw_name).in_([TARGET_MARKET.lower(), CANONICAL_MARKET_NAME.lower()]),
             )
         )
         if alias is not None:
@@ -468,8 +464,6 @@ def format_dry_run_summary(summary: DryRunSummary) -> str:
         f"Conflicting same-date prices ({len(summary.conflicting_dates)} dates):",
     ]
     for conflict in summary.conflicting_dates:
-        joined = ", ".join(
-            f"row {e.row_number} ({e.source_file}): {e.modal_price}" for e in conflict.entries
-        )
+        joined = ", ".join(f"row {e.row_number} ({e.source_file}): {e.modal_price}" for e in conflict.entries)
         lines.append(f"  - {conflict.report_date.isoformat()}: {joined}")
     return "\n".join(lines)
