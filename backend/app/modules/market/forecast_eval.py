@@ -246,9 +246,7 @@ def evaluate_series(
         for a in ALPHA_GRID:
             if not tuning_pairs:
                 continue
-            err_sum = sum(
-                (abs(ses_at[a][orig] - actual) for orig, actual in tuning_pairs), Decimal("0")
-            )
+            err_sum = sum((abs(ses_at[a][orig] - actual) for orig, actual in tuning_pairs), Decimal("0"))
             mae = err_sum / Decimal(len(tuning_pairs))
             if best_tune_mae is None or mae < best_tune_mae:
                 best_tune_mae = mae
