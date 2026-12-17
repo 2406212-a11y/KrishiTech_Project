@@ -646,9 +646,7 @@ def test_progress_update_rejects_other_farmer_wrong_purpose_and_unfinished_photo
     )
     assert other_req.status_code == 201
     other_media_id = other_req.json()["media_id"]
-    up_other = client.put(
-        f"/api/v1/media/{other_media_id}/upload", headers=csrf(client), content=png_bytes
-    )
+    up_other = client.put(f"/api/v1/media/{other_media_id}/upload", headers=csrf(client), content=png_bytes)
     assert up_other.status_code == 200
     assert client.post(f"/api/v1/media/{other_media_id}/complete", headers=csrf(client)).status_code == 200
     client.post("/api/v1/auth/logout", headers=csrf(client))

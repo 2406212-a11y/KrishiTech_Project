@@ -28,9 +28,7 @@ def test_r2_stores_and_reads_private_media() -> None:
     with Stubber(adapter.client) as stub:
         stub.add_response("put_object", {}, {**params, "Body": data, "ContentType": "image/png"})
         stub.add_response("head_object", {}, params)
-        stub.add_response(
-            "get_object", {"Body": StreamingBody(BytesIO(data), len(data))}, params
-        )
+        stub.add_response("get_object", {"Body": StreamingBody(BytesIO(data), len(data))}, params)
         stub.add_client_error("head_object", service_error_code="404", expected_params=params)
         stub.add_client_error("get_object", service_error_code="NoSuchKey", expected_params=params)
         stub.add_client_error("head_object", service_error_code="403", expected_params=params)
