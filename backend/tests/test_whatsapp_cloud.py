@@ -235,11 +235,14 @@ def test_mock_simulator_disabled_in_hosted_env_and_scoped_to_own_account(
         == 404
     )
     monkeypatch.setattr(s, "app_env", "test")
-    monkeypatch.setattr(s, "app_base_url", "https://krishitech.example")
-    assert (
-        farmer1.post("/api/v1/whatsapp/mock/webhook", headers=csrf(farmer1), json={"entry": []}).status_code
-        == 404
-    )
+    for evil_url in ("https://krishitech.example", "http://localhost.evil.com", "http://127.0.0.1.evil.com"):
+        monkeypatch.setattr(s, "app_base_url", evil_url)
+        assert (
+            farmer1.post(
+                "/api/v1/whatsapp/mock/webhook", headers=csrf(farmer1), json={"entry": []}
+            ).status_code
+            == 404
+        )
     monkeypatch.setattr(s, "app_base_url", "http://localhost:3000")
 
     # Link farmer1 locally
@@ -293,3 +296,49 @@ def test_mock_simulator_disabled_in_hosted_env_and_scoped_to_own_account(
         json=_msg_payload("919876500301", "wamid.own.cmd", "STATUS"),
     )
     assert ok_cmd.status_code == 200 and ok_cmd.json()["status"] == "processed"
+
+    def _status_payload(mid: str, st: str = "read") -> dict[str, object]:
+        return {"entry": [{"changes": [{"value": {"statuses": [{"id": mid, "status": st}]}}]}]}
+
+    # Unverified message or unknown message ID cannot have status updated in mock simulator
+    assert (
+        farmer1.post(
+            "/api/v1/whatsapp/mock/webhook",
+            headers=csrf(farmer1),
+            json=_status_payload("wamid.does.not.exist"),
+        ).status_code
+        == 403
+    )
+    assert (
+        farmer2.post(
+            "/api/v1/whatsapp/mock/webhook",
+            headers=csrf(farmer2),
+            json=_msg_payload("919876500399", "wamid.unlinked.in", "STATUS"),
+        ).status_code
+        == 200
+    )
+    assert (
+        farmer2.post(
+            "/api/v1/whatsapp/mock/webhook",
+            headers=csrf(farmer2),
+            json=_status_payload("wamid.unlinked.in"),
+        ).status_code
+        == 403
+    )
+    # farmer2 cannot update delivery status for farmer1's message, whereas farmer1 can
+    assert (
+        farmer2.post(
+            "/api/v1/whatsapp/mock/webhook",
+            headers=csrf(farmer2),
+            json=_status_payload("wamid.own.cmd"),
+        ).status_code
+        == 403
+    )
+    assert (
+        farmer1.post(
+            "/api/v1/whatsapp/mock/webhook",
+            headers=csrf(farmer1),
+            json=_status_payload("wamid.own.cmd"),
+        ).status_code
+        == 200
+    )

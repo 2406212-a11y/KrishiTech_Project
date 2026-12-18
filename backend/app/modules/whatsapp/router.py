@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import PlainTextResponse
@@ -76,8 +77,10 @@ def simulate_mock_whatsapp_webhook(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     s = get_settings()
-    is_local_host = s.app_base_url.startswith("http://localhost") or s.app_base_url.startswith(
-        "http://127.0.0.1"
+    parsed_base = urlparse(s.app_base_url.strip())
+    is_local_host = parsed_base.scheme in ("http", "https") and parsed_base.hostname in (
+        "localhost",
+        "127.0.0.1",
     )
     if s.whatsapp_mode != "mock" or s.app_env not in ("development", "test") or not is_local_host:
         raise AppError(

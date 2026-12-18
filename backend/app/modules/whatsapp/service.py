@@ -110,10 +110,17 @@ def process_webhook_payload(
                 target_msg = db.scalar(
                     select(WhatsappMessage).where(WhatsappMessage.wa_message_id == wa_msg_id)
                 )
-                if target_msg is not None and target_msg.mapping_id is not None:
-                    owner_mapping = db.get(WhatsappAccountMapping, target_msg.mapping_id)
-                    if owner_mapping is not None and owner_mapping.user_id != actor_user_id:
-                        raise AppError(403, "forbidden", "Cannot update another account's message status.")
+                owner_mapping = (
+                    db.get(WhatsappAccountMapping, target_msg.mapping_id)
+                    if target_msg is not None and target_msg.mapping_id is not None
+                    else None
+                )
+                if owner_mapping is None or owner_mapping.user_id != actor_user_id:
+                    raise AppError(
+                        403,
+                        "forbidden",
+                        "Cannot update message status without verified account ownership.",
+                    )
             event_key = f"status:{wa_msg_id}:{status_val}"
             if (
                 db.scalar(select(WhatsappWebhookEvent.id).where(WhatsappWebhookEvent.event_key == event_key))
