@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr = SecretStr("")
     r2_bucket: str = ""
     datagov_mode: Literal["off", "mock", "live"] = "off"
+    datagov_api_key: SecretStr = SecretStr("")
+    datagov_base_url: str = "https://api.data.gov.in"
+    datagov_resource_id: str = "9ef84268-d588-465a-a308-a864a43d0070"
+    datagov_page_size: int = Field(default=500, ge=1, le=1000)
+    datagov_states: str = "Goa,Maharashtra,Karnataka"
+    datagov_timeout_seconds: float = 15.0
+    datagov_max_retries: int = 2
     weather_mode: Literal["mock", "live"] = "mock"
     llm_mode: Literal["mock", "anthropic"] = "mock"
     embeddings_mode: Literal["mock", "voyage"] = "mock"

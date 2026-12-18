@@ -175,16 +175,34 @@ class PriceRecords(Simulated):
 
 
 class MarketPriceSource(Protocol):
-    def latest(self, state: str, offset: int = 0, limit: int = 100) -> PriceRecords: ...
+    def latest(
+        self,
+        state: str,
+        *,
+        district: str | None = None,
+        market: str | None = None,
+        commodity: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> PriceRecords: ...
 
 
 class MockDataGov:
-    def latest(self, state: str, offset: int = 0, limit: int = 100) -> PriceRecords:
+    def latest(
+        self,
+        state: str,
+        *,
+        district: str | None = None,
+        market: str | None = None,
+        commodity: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> PriceRecords:
         rec = {
             "state": state,
-            "district": "North Goa",
-            "market": "Mapusa APMC",
-            "commodity": "Okra",
+            "district": district or "North Goa",
+            "market": market or "Mapusa APMC",
+            "commodity": commodity or "Okra",
             "variety": "Other",
             "grade": "FAQ",
             "arrival_date": date.today().strftime("%d/%m/%Y"),
@@ -193,6 +211,89 @@ class MockDataGov:
             "modal_price": "2100",
         }
         return PriceRecords(is_simulated=True, source="datagov-mock", records=(rec,), total=1)
+
+
+class LiveDataGov:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        base_url: str = "https://api.data.gov.in",
+        resource_id: str = "9ef84268-d588-465a-a308-a864a43d0070",
+        timeout_seconds: float = 15.0,
+        max_retries: int = 2,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.resource_id = resource_id
+        self.timeout_seconds = timeout_seconds
+        self.max_retries = max_retries
+
+    def latest(
+        self,
+        state: str,
+        *,
+        district: str | None = None,
+        market: str | None = None,
+        commodity: str | None = None,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> PriceRecords:
+        params: dict[str, Any] = {
+            "api-key": self.api_key,
+            "format": "json",
+            "offset": offset,
+            "limit": limit,
+            "filters[state]": state,
+        }
+        if district:
+            params["filters[district]"] = district
+        if market:
+            params["filters[market]"] = market
+        if commodity:
+            params["filters[commodity]"] = commodity
+
+        url = f"{self.base_url}/resource/{self.resource_id}"
+        last_exc: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    resp = client.get(url, params=params)
+                if resp.status_code in (401, 403):
+                    raise ProviderRequestError(
+                        "data.gov.in",
+                        "Invalid or unauthorized data.gov.in API key.",
+                        status_code=resp.status_code,
+                    )
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    last_exc = ProviderRequestError(
+                        "data.gov.in",
+                        f"HTTP {resp.status_code} from data.gov.in.",
+                        status_code=resp.status_code,
+                    )
+                elif resp.status_code >= 400:
+                    raise ProviderRequestError(
+                        "data.gov.in",
+                        f"Unexpected HTTP {resp.status_code} from data.gov.in.",
+                        status_code=resp.status_code,
+                    )
+                else:
+                    payload = resp.json()
+                    records = tuple(payload.get("records") or ())
+                    total = int(payload.get("total", len(records)))
+                    return PriceRecords(
+                        is_simulated=False,
+                        source="datagov_api",
+                        records=records,
+                        total=total,
+                    )
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = ProviderRequestError("data.gov.in", f"Request failed: {type(exc).__name__}")
+            if attempt < self.max_retries:
+                time.sleep(0.5 * (2**attempt))
+
+        assert last_exc is not None
+        raise last_exc
 
 
 # ---------------------------------------------------------------- LLM and embeddings (Phase 7 for real)
@@ -352,8 +453,19 @@ def market_prices(s: Settings | None = None) -> MarketPriceSource | None:
         return None
     if s.datagov_mode == "mock":
         return MockDataGov()
-    raise ProviderNotConfigured(
-        "data.gov.in", s.datagov_mode, "Phase 5, after scripts/verify_datagov.py passes"
+    api_key = s.datagov_api_key.get_secret_value().strip()
+    if not api_key or not s.datagov_resource_id.strip():
+        raise ProviderNotConfigured(
+            "data.gov.in",
+            s.datagov_mode,
+            "DATAGOV_API_KEY and DATAGOV_RESOURCE_ID required after scripts/verify_datagov.py passes",
+        )
+    return LiveDataGov(
+        api_key=api_key,
+        base_url=s.datagov_base_url,
+        resource_id=s.datagov_resource_id,
+        timeout_seconds=s.datagov_timeout_seconds,
+        max_retries=s.datagov_max_retries,
     )
 
 
