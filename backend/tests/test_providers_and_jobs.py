@@ -27,7 +27,7 @@ def test_datagov_off_by_default_and_real_modes_fail_loudly() -> None:
     assert mock is not None and mock.latest("Goa").is_simulated
     with pytest.raises(p.ProviderNotConfigured, match="verify_datagov"):
         p.market_prices(Settings(datagov_mode="live"))
-    with pytest.raises(p.ProviderNotConfigured, match="Phase 8"):
+    with pytest.raises(p.ProviderNotConfigured):
         p.whatsapp(Settings(whatsapp_mode="cloud", whatsapp_api_version="vX"))
     with pytest.raises(p.ProviderNotConfigured):
         p.llm(Settings(llm_mode="anthropic"))

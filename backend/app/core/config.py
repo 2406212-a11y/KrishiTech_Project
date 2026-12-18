@@ -67,7 +67,15 @@ class Settings(BaseSettings):
     embeddings_mode: Literal["mock", "voyage"] = "mock"
     news_mode: Literal["mock", "live"] = "mock"
     whatsapp_mode: Literal["mock", "cloud"] = "mock"
-    whatsapp_api_version: str = ""
+    whatsapp_api_version: str = "v25.0"
+    whatsapp_app_secret: SecretStr = SecretStr("")
+    whatsapp_verify_token: SecretStr = SecretStr("")
+    whatsapp_access_token: SecretStr = SecretStr("")
+    whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
+    whatsapp_display_number: str = ""
+    whatsapp_timeout_seconds: float = 10.0
+    whatsapp_max_retries: int = 2
     tts_server_mode: Literal["off", "sarvam"] = "off"
 
     @model_validator(mode="after")
@@ -90,8 +98,19 @@ class Settings(BaseSettings):
                 problems.append("JOBS_SECRET must be at least 32 characters")
             if self.email_mode == "console":
                 problems.append("EMAIL_MODE=console is for development only")
-            if self.whatsapp_mode == "cloud" and not self.whatsapp_api_version:
-                problems.append("WHATSAPP_API_VERSION is required when WHATSAPP_MODE=cloud")
+            if self.whatsapp_mode == "cloud" and not all(
+                (
+                    self.whatsapp_api_version,
+                    self.whatsapp_app_secret.get_secret_value(),
+                    self.whatsapp_verify_token.get_secret_value(),
+                    self.whatsapp_access_token.get_secret_value(),
+                    self.whatsapp_phone_number_id,
+                )
+            ):
+                problems.append(
+                    "WHATSAPP_API_VERSION, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, "
+                    "WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID are required when WHATSAPP_MODE=cloud"
+                )
             if problems:
                 raise ValueError("; ".join(problems))
         return self
