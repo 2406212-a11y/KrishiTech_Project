@@ -64,11 +64,20 @@ class Settings(BaseSettings):
     datagov_mode: Literal["off", "mock", "live"] = "off"
     weather_mode: Literal["mock", "live"] = "mock"
     llm_mode: Literal["mock", "anthropic"] = "mock"
+    anthropic_api_key: SecretStr = SecretStr("")
+    llm_model: str = "claude-haiku-5-5"
+    anthropic_version: str = "2026-10-21"
     embeddings_mode: Literal["mock", "voyage"] = "mock"
+    voyage_api_key: SecretStr = SecretStr("")
+    embeddings_model: str = "voyage-4-lite"
+    embeddings_dim: int = 1024
     news_mode: Literal["mock", "live"] = "mock"
+    gnews_api_key: SecretStr = SecretStr("")
     whatsapp_mode: Literal["mock", "cloud"] = "mock"
     whatsapp_api_version: str = ""
     tts_server_mode: Literal["off", "sarvam"] = "off"
+    sarvam_api_key: SecretStr = SecretStr("")
+    sarvam_tts_model: str = "bulbul:v4-flash"
 
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
@@ -90,6 +99,8 @@ class Settings(BaseSettings):
                 problems.append("JOBS_SECRET must be at least 32 characters")
             if self.email_mode == "console":
                 problems.append("EMAIL_MODE=console is for development only")
+            if self.email_mode == "smtp" and (not self.smtp_host or not self.email_from):
+                problems.append("SMTP_HOST and EMAIL_FROM are required when EMAIL_MODE=smtp")
             if self.whatsapp_mode == "cloud" and not self.whatsapp_api_version:
                 problems.append("WHATSAPP_API_VERSION is required when WHATSAPP_MODE=cloud")
             if problems:
