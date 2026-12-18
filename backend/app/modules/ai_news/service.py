@@ -218,6 +218,7 @@ def send_message(db: Session, ctx: AuthContext, conv_id: uuid.UUID, content: str
         citations: list[dict[str, Any]] = []
         pending_action_obj: PendingAiAction | None = None
         is_sim = False
+        llm_source = "guard"
     # Refusal for cross-user private data requests
     elif any(
         w in low for w in ("other farmer", "another farmer", "all users", "other buyer", "someone else")
@@ -230,11 +231,13 @@ def send_message(db: Session, ctx: AuthContext, conv_id: uuid.UUID, content: str
             citations = []
             pending_action_obj = None
             is_sim = False
+            llm_source = "guard"
         else:
             ctx_summary, citations = _role_context_summary(db, ctx, content)
             reply_text = ctx_summary
             pending_action_obj = None
             is_sim = False
+            llm_source = "guard"
     else:
         ctx_summary, citations = _role_context_summary(db, ctx, content)
         llm_res = providers.llm(get_settings()).complete(
@@ -248,6 +251,7 @@ def send_message(db: Session, ctx: AuthContext, conv_id: uuid.UUID, content: str
         )
         reply_text = f"{llm_res.text}\n\nContext used: {ctx_summary}" if ctx_summary else llm_res.text
         is_sim = llm_res.is_simulated
+        llm_source = llm_res.source
         pending_action_obj = None
         if ctx.role == "farmer" and ("remind me" in low or "create task" in low or "add task" in low):
             pending_action_obj = PendingAiAction(
@@ -266,7 +270,7 @@ def send_message(db: Session, ctx: AuthContext, conv_id: uuid.UUID, content: str
         role="assistant",
         content=reply_text,
         citations=citations,
-        model="mock" if is_sim else "anthropic",
+        model="mock" if is_sim else llm_source,
     )
     db.add(asst_msg)
     conv.last_message_at = datetime.now(UTC)

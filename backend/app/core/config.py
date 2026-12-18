@@ -63,10 +63,12 @@ class Settings(BaseSettings):
     r2_bucket: str = ""
     datagov_mode: Literal["off", "mock", "live"] = "off"
     weather_mode: Literal["mock", "live"] = "mock"
-    llm_mode: Literal["mock", "anthropic"] = "mock"
+    llm_mode: Literal["mock", "anthropic", "gemini"] = "mock"
     anthropic_api_key: SecretStr = SecretStr("")
     llm_model: str = "claude-haiku-5-5"
     anthropic_version: str = "2026-10-21"
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.5-flash-lite"
     embeddings_mode: Literal["mock", "voyage"] = "mock"
     voyage_api_key: SecretStr = SecretStr("")
     embeddings_model: str = "voyage-4-lite"

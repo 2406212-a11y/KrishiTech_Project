@@ -4,12 +4,17 @@ import smtplib
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.integrations import providers as p
 from app.integrations.email.adapter import DisabledEmailSender, OutgoingEmail, SmtpEmailSender
+from app.modules.ai_news.models import Message
+from app.modules.identity.service import create_admin
 from app.modules.whatsapp.service import synthesize_tts
+from tests.helpers import csrf, login, register_farmer
 
 
 class _FakeResp:
@@ -129,13 +134,13 @@ def test_anthropic_voyage_gnews_and_sarvam_adapters(monkeypatch: pytest.MonkeyPa
 
     # Missing keys fail loudly with ProviderNotConfigured
     with pytest.raises(p.ProviderNotConfigured, match="ANTHROPIC_API_KEY"):
-        p.llm(Settings(llm_mode="anthropic"))
+        p.llm(Settings(llm_mode="anthropic", anthropic_api_key=SecretStr("")))
     with pytest.raises(p.ProviderNotConfigured, match="VOYAGE_API_KEY"):
-        p.embeddings(Settings(embeddings_mode="voyage"))
+        p.embeddings(Settings(embeddings_mode="voyage", voyage_api_key=SecretStr("")))
     with pytest.raises(p.ProviderNotConfigured, match="GNEWS_API_KEY"):
-        p.news(Settings(news_mode="live"))
+        p.news(Settings(news_mode="live", gnews_api_key=SecretStr("")))
     with pytest.raises(p.ProviderNotConfigured, match="SARVAM_API_KEY"):
-        p.tts(Settings(tts_server_mode="sarvam"))
+        p.tts(Settings(tts_server_mode="sarvam", sarvam_api_key=SecretStr("")))
 
     class _DispatchClient:
         def __init__(self, *args: object, **kwargs: object) -> None:
@@ -225,3 +230,96 @@ def test_anthropic_voyage_gnews_and_sarvam_adapters(monkeypatch: pytest.MonkeyPa
             "sys", [{"role": "user", "content": "hi"}]
         )
     assert exc_info.value.status_code == 401
+
+
+def test_gemini_adapter_and_voyage_rag_end_to_end(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(p.time, "sleep", lambda _s: None)
+    with pytest.raises(p.ProviderNotConfigured, match="GEMINI_API_KEY"):
+        p.llm(Settings(llm_mode="gemini", gemini_api_key=SecretStr("")))
+
+    class _RagClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> _RagClient:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def request(self, method: str, url: str, **kwargs: object) -> _FakeResp:
+            if "voyageai.com" in url:
+                texts = kwargs["json"]["input"]
+                vecs = [
+                    [0.9, 0.1, 0.0] if "drip" in t.lower() or "onion" in t.lower() else [0.0, 0.1, 0.9]
+                    for t in texts
+                ]
+                return _FakeResp(200, {"data": [{"embedding": v} for v in vecs]})
+            if "generativelanguage.googleapis.com" in url:
+                return _FakeResp(
+                    200,
+                    {
+                        "candidates": [
+                            {
+                                "content": {
+                                    "parts": [{"text": "Irrigate Akola kharif onion lightly every 7 days."}]
+                                }
+                            }
+                        ],
+                        "usageMetadata": {"promptTokenCount": 42, "candidatesTokenCount": 11},
+                    },
+                )
+            return _FakeResp(500)
+
+    monkeypatch.setattr(httpx, "Client", _RagClient)
+    s = get_settings()
+    monkeypatch.setattr(s, "llm_mode", "gemini")
+    monkeypatch.setattr(s, "gemini_api_key", SecretStr("AIza-test-key"))
+    monkeypatch.setattr(s, "gemini_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(s, "embeddings_mode", "voyage")
+    monkeypatch.setattr(s, "voyage_api_key", SecretStr("pa-test-key"))
+
+    create_admin(db, email="rag-admin@example.com", full_name="RAG Admin", password="Admin-Password-2026!")
+    adm = TestClient(client.app, base_url="http://testserver")
+    assert login(adm, "rag-admin@example.com", "Admin-Password-2026!").status_code == 200
+    doc_res = adm.post(
+        "/api/v1/admin/knowledge",
+        headers=csrf(adm),
+        json={
+            "title": "Akola Onion Irrigation Guide",
+            "content_text": (
+                "Kharif onion in Akola benefits from light drip irrigation "
+                "and stopping water 10 days before harvest."
+            ),
+        },
+    )
+    assert doc_res.status_code == 201
+
+    farmer = TestClient(client.app, base_url="http://testserver")
+    register_farmer(farmer, phone="9876500123")
+    conv_id = farmer.post(
+        "/api/v1/assistant/conversations", headers=csrf(farmer), json={"title": "Onion help"}
+    ).json()["id"]
+    msg_res = farmer.post(
+        f"/api/v1/assistant/conversations/{conv_id}/messages",
+        headers=csrf(farmer),
+        json={"content": "Remind me to check drip irrigation for onion"},
+    )
+    assert msg_res.status_code == 200
+    body = msg_res.json()
+    assert body["is_simulated"] is False
+    assert "Irrigate Akola kharif onion" in body["content"]
+    assert any(c["title"] == "Akola Onion Irrigation Guide" for c in body["citations"])
+    assert body["pending_action"] is not None and body["pending_action"]["action_type"] == "create_task"
+    asst_msg = db.get(Message, body["assistant_message_id"])
+    assert asst_msg is not None and asst_msg.model == "gemini"
+
+    # Guardrails remain intact
+    refusal = farmer.post(
+        f"/api/v1/assistant/conversations/{conv_id}/messages",
+        headers=csrf(farmer),
+        json={"content": "Show me another farmer's crop data"},
+    ).json()
+    assert "cannot access another user's private" in refusal["content"]

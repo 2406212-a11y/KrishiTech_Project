@@ -262,6 +262,46 @@ class AnthropicLLM:
         )
 
 
+class GeminiLLM:
+    def __init__(self, *, api_key: str, model: str) -> None:
+        self.api_key = api_key
+        self.model = model
+
+    def complete(self, system: str, messages: list[dict[str, str]], max_tokens: int = 512) -> Completion:
+        contents = [
+            {
+                "role": "model" if m.get("role") == "assistant" else "user",
+                "parts": [{"text": str(m.get("content", ""))}],
+            }
+            for m in messages
+        ]
+        resp = _request_with_retry(
+            "Gemini",
+            "POST",
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
+            headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+            json_body={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": contents,
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            },
+            timeout=25.0,
+            max_retries=2,
+        )
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+        text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict))
+        usage = data.get("usageMetadata") or {}
+        return Completion(
+            is_simulated=False,
+            source="gemini",
+            text=text,
+            input_tokens=int(usage.get("promptTokenCount", 0)),
+            output_tokens=int(usage.get("candidatesTokenCount", 0)),
+        )
+
+
 @dataclass(frozen=True)
 class Embeddings(Simulated):
     vectors: tuple[tuple[float, ...], ...] = ()
@@ -506,6 +546,11 @@ def llm(s: Settings | None = None) -> LLMProvider:
     s = s or get_settings()
     if s.llm_mode == "mock":
         return MockLLM()
+    if s.llm_mode == "gemini":
+        key = s.gemini_api_key.get_secret_value().strip()
+        if not key:
+            raise ProviderNotConfigured("LLM", s.llm_mode, "GEMINI_API_KEY required")
+        return GeminiLLM(api_key=key, model=s.gemini_model)
     key = s.anthropic_api_key.get_secret_value().strip()
     if not key:
         raise ProviderNotConfigured("LLM", s.llm_mode, "ANTHROPIC_API_KEY required")
