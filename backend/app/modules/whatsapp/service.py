@@ -337,9 +337,19 @@ def synthesize_tts(text: str, language: str) -> dict[str, Any]:
             "audio_url": None,
             "note": "Use browser Web Speech API; server Sarvam TTS is disabled or unavailable for Konkani.",
         }
-    return {
-        "mode": "sarvam",
-        "language": language,
-        "audio_url": None,
-        "note": "Sarvam TTS requires SARVAM_API_KEY configuration.",
-    }
+    try:
+        res = providers.tts(s).synthesize(text, language)
+        return {
+            "mode": "sarvam",
+            "language": res.language_code,
+            "audio_url": f"data:audio/wav;base64,{res.audio_base64}" if res.audio_base64 else None,
+            "is_simulated": res.is_simulated,
+            "note": "Synthesized via Sarvam TTS.",
+        }
+    except (providers.ProviderNotConfigured, providers.ProviderRequestError) as exc:
+        return {
+            "mode": "unavailable",
+            "language": language,
+            "audio_url": None,
+            "note": str(exc),
+        }

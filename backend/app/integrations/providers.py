@@ -35,6 +35,46 @@ class ProviderRequestError(RuntimeError):
         self.provider, self.status_code = provider, status_code
 
 
+def _request_with_retry(
+    provider: str,
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, Any] | None = None,
+    json_body: dict[str, Any] | None = None,
+    timeout: float = 12.0,
+    max_retries: int = 2,
+) -> httpx.Response:
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                resp = client.request(method, url, headers=headers, params=params, json=json_body)
+            if resp.status_code in (401, 403):
+                raise ProviderRequestError(
+                    provider, f"Invalid or unauthorized {provider} credentials.", status_code=resp.status_code
+                )
+            if resp.status_code == 429 or resp.status_code >= 500:
+                last_exc = ProviderRequestError(
+                    provider, f"HTTP {resp.status_code} from {provider}.", status_code=resp.status_code
+                )
+            elif resp.status_code >= 400:
+                raise ProviderRequestError(
+                    provider,
+                    f"Unexpected HTTP {resp.status_code} from {provider}.",
+                    status_code=resp.status_code,
+                )
+            else:
+                return resp
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_exc = ProviderRequestError(provider, f"Request failed: {type(exc).__name__}")
+        if attempt < max_retries:
+            time.sleep(0.5 * (2**attempt))
+    assert last_exc is not None
+    raise last_exc
+
+
 @dataclass(frozen=True)
 class Simulated:
     """Base for results: every value says whether it is simulated and where it came from."""
@@ -165,6 +205,39 @@ class MockWeather:
             for i in range(days)
         )
         return Forecast(is_simulated=True, source="weather-mock", lat=lat, lng=lng, days=out)
+
+
+class LiveOpenMeteoWeather:
+    def forecast(self, lat: float, lng: float, days: int = 7) -> Forecast:
+        resp = _request_with_retry(
+            "Open-Meteo",
+            "GET",
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lat,
+                "longitude": lng,
+                "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
+                "forecast_days": days,
+                "timezone": "Asia/Kolkata",
+            },
+            timeout=10.0,
+            max_retries=2,
+        )
+        d_data = resp.json().get("daily") or {}
+        times = d_data.get("time") or []
+        tmax = d_data.get("temperature_2m_max") or []
+        tmin = d_data.get("temperature_2m_min") or []
+        rain = d_data.get("precipitation_sum") or []
+        out = tuple(
+            DailyWeather(
+                date.fromisoformat(times[i]),
+                float(tmax[i]),
+                float(tmin[i]),
+                float(rain[i]),
+            )
+            for i in range(min(len(times), len(tmax), len(tmin), len(rain)))
+        )
+        return Forecast(is_simulated=False, source="open-meteo", lat=lat, lng=lng, days=out)
 
 
 # ---------------------------------------------------------------- data.gov.in (external dependency)
@@ -320,6 +393,84 @@ class MockLLM:
         )
 
 
+class AnthropicLLM:
+    def __init__(self, *, api_key: str, model: str, api_version: str) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.api_version = api_version
+
+    def complete(self, system: str, messages: list[dict[str, str]], max_tokens: int = 512) -> Completion:
+        resp = _request_with_retry(
+            "Anthropic",
+            "POST",
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "x-api-key": self.api_key,
+                "anthropic-version": self.api_version,
+                "content-type": "application/json",
+            },
+            json_body={
+                "model": self.model,
+                "max_tokens": max_tokens,
+                "system": system,
+                "messages": messages,
+            },
+            timeout=25.0,
+            max_retries=2,
+        )
+        data = resp.json()
+        blocks = data.get("content") or []
+        text = "".join(str(b.get("text", "")) for b in blocks if isinstance(b, dict))
+        usage = data.get("usage") or {}
+        return Completion(
+            is_simulated=False,
+            source="anthropic",
+            text=text,
+            input_tokens=int(usage.get("input_tokens", 0)),
+            output_tokens=int(usage.get("output_tokens", 0)),
+        )
+
+
+class GeminiLLM:
+    def __init__(self, *, api_key: str, model: str) -> None:
+        self.api_key = api_key
+        self.model = model
+
+    def complete(self, system: str, messages: list[dict[str, str]], max_tokens: int = 512) -> Completion:
+        contents = [
+            {
+                "role": "model" if m.get("role") == "assistant" else "user",
+                "parts": [{"text": str(m.get("content", ""))}],
+            }
+            for m in messages
+        ]
+        resp = _request_with_retry(
+            "Gemini",
+            "POST",
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
+            headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+            json_body={
+                "systemInstruction": {"parts": [{"text": system}]},
+                "contents": contents,
+                "generationConfig": {"maxOutputTokens": max_tokens},
+            },
+            timeout=25.0,
+            max_retries=2,
+        )
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+        text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict))
+        usage = data.get("usageMetadata") or {}
+        return Completion(
+            is_simulated=False,
+            source="gemini",
+            text=text,
+            input_tokens=int(usage.get("promptTokenCount", 0)),
+            output_tokens=int(usage.get("candidatesTokenCount", 0)),
+        )
+
+
 @dataclass(frozen=True)
 class Embeddings(Simulated):
     vectors: tuple[tuple[float, ...], ...] = ()
@@ -340,6 +491,129 @@ class MockEmbeddings:
             return tuple(round(x / norm, 6) for x in raw)
 
         return Embeddings(is_simulated=True, source="embeddings-mock", vectors=tuple(vec(t) for t in texts))
+
+
+class VoyageEmbeddings:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        output_dimension: int,
+        base_url: str = "https://ai.mongodb.com/v1",
+    ) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.output_dimension = output_dimension
+        self.base_url = base_url.rstrip("/")
+
+    def embed(self, texts: list[str]) -> Embeddings:
+        resp = _request_with_retry(
+            "Voyage",
+            "POST",
+            f"{self.base_url}/embeddings",
+            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+            json_body={
+                "model": self.model,
+                "input": texts,
+                "output_dimension": self.output_dimension,
+            },
+            timeout=20.0,
+            max_retries=2,
+        )
+        data = resp.json().get("data") or []
+        vecs = tuple(tuple(float(x) for x in item.get("embedding", [])) for item in data)
+        return Embeddings(is_simulated=False, source="voyage", vectors=vecs)
+
+
+@dataclass(frozen=True)
+class NewsArticle:
+    title: str
+    url: str
+    source_name: str
+    published_at: str
+
+
+@dataclass(frozen=True)
+class NewsFeed(Simulated):
+    articles: tuple[NewsArticle, ...] = ()
+
+
+class NewsProvider(Protocol):
+    def search(
+        self, query: str, *, lang: str = "en", country: str = "in", max_results: int = 5
+    ) -> NewsFeed: ...
+
+
+class MockGNews:
+    def search(self, query: str, *, lang: str = "en", country: str = "in", max_results: int = 5) -> NewsFeed:
+        return NewsFeed(
+            is_simulated=True,
+            source="gnews-mock",
+            articles=(
+                NewsArticle(
+                    title=f"[Simulated news] Update for {query}",
+                    url="https://example.invalid/simulated-news",
+                    source_name="KrishiTech Mock",
+                    published_at=datetime.now(UTC).isoformat(),
+                ),
+            ),
+        )
+
+
+class LiveGNews:
+    def __init__(self, *, api_key: str) -> None:
+        self.api_key = api_key
+
+    def search(self, query: str, *, lang: str = "en", country: str = "in", max_results: int = 5) -> NewsFeed:
+        resp = _request_with_retry(
+            "GNews",
+            "GET",
+            "https://gnews.io/api/v4/search",
+            params={"q": query, "lang": lang, "country": country, "max": max_results, "apikey": self.api_key},
+            timeout=10.0,
+            max_retries=2,
+        )
+        items = resp.json().get("articles") or []
+        articles = tuple(
+            NewsArticle(
+                title=str(a.get("title") or ""),
+                url=str(a.get("url") or ""),
+                source_name=str((a.get("source") or {}).get("name") or ""),
+                published_at=str(a.get("publishedAt") or ""),
+            )
+            for a in items
+        )
+        return NewsFeed(is_simulated=False, source="gnews", articles=articles)
+
+
+@dataclass(frozen=True)
+class TtsAudio(Simulated):
+    audio_base64: str = ""
+    language_code: str = "en-IN"
+
+
+class SarvamTtsProvider:
+    _LANG_MAP = {"en": "en-IN", "hi": "hi-IN", "mr": "mr-IN"}
+
+    def __init__(self, *, api_key: str, model: str) -> None:
+        self.api_key = api_key
+        self.model = model
+
+    def synthesize(self, text: str, language: str) -> TtsAudio:
+        lang_code = self._LANG_MAP.get(language, "en-IN")
+        resp = _request_with_retry(
+            "Sarvam",
+            "POST",
+            "https://api.sarvam.ai/text-to-speech",
+            headers={"api-subscription-key": self.api_key, "Content-Type": "application/json"},
+            json_body={"text": text[:2500], "language_code": lang_code, "model": self.model},
+            timeout=15.0,
+            max_retries=2,
+        )
+        audios = resp.json().get("audios") or []
+        audio_b64 = str(audios[0]) if audios else ""
+        return TtsAudio(is_simulated=False, source="sarvam", audio_base64=audio_b64, language_code=lang_code)
 
 
 # ---------------------------------------------------------------- TTS (server side, Phase 8)
@@ -443,7 +717,7 @@ def weather(s: Settings | None = None) -> WeatherProvider:
     s = s or get_settings()
     if s.weather_mode == "mock":
         return MockWeather()
-    raise ProviderNotConfigured("Weather", s.weather_mode, "Phase 6")
+    return LiveOpenMeteoWeather()
 
 
 def market_prices(s: Settings | None = None) -> MarketPriceSource | None:
@@ -473,14 +747,48 @@ def llm(s: Settings | None = None) -> LLMProvider:
     s = s or get_settings()
     if s.llm_mode == "mock":
         return MockLLM()
-    raise ProviderNotConfigured("LLM", s.llm_mode, "Phase 7")
+    if s.llm_mode == "gemini":
+        key = s.gemini_api_key.get_secret_value().strip()
+        if not key:
+            raise ProviderNotConfigured("LLM", s.llm_mode, "GEMINI_API_KEY required")
+        return GeminiLLM(api_key=key, model=s.gemini_model)
+    key = s.anthropic_api_key.get_secret_value().strip()
+    if not key:
+        raise ProviderNotConfigured("LLM", s.llm_mode, "ANTHROPIC_API_KEY required")
+    return AnthropicLLM(api_key=key, model=s.llm_model, api_version=s.anthropic_version)
 
 
 def embeddings(s: Settings | None = None) -> EmbeddingProvider:
     s = s or get_settings()
     if s.embeddings_mode == "mock":
         return MockEmbeddings()
-    raise ProviderNotConfigured("Embeddings", s.embeddings_mode, "Phase 7")
+    key = s.voyage_api_key.get_secret_value().strip()
+    if not key:
+        raise ProviderNotConfigured("Embeddings", s.embeddings_mode, "VOYAGE_API_KEY required")
+    return VoyageEmbeddings(
+        api_key=key,
+        model=s.embeddings_model,
+        output_dimension=s.embeddings_dim,
+        base_url=s.voyage_base_url,
+    )
+
+
+def news(s: Settings | None = None) -> NewsProvider:
+    s = s or get_settings()
+    if s.news_mode == "mock":
+        return MockGNews()
+    key = s.gnews_api_key.get_secret_value().strip()
+    if not key:
+        raise ProviderNotConfigured("GNews", s.news_mode, "GNEWS_API_KEY required")
+    return LiveGNews(api_key=key)
+
+
+def tts(s: Settings | None = None) -> SarvamTtsProvider:
+    s = s or get_settings()
+    key = s.sarvam_api_key.get_secret_value().strip()
+    if s.tts_server_mode != "sarvam" or not key:
+        raise ProviderNotConfigured("Server TTS", s.tts_server_mode, "SARVAM_API_KEY required")
+    return SarvamTtsProvider(api_key=key, model=s.sarvam_tts_model)
 
 
 def storage(s: Settings | None = None) -> ObjectStorage:

@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import httpx
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -77,35 +76,22 @@ def get_plot_weather(db: Session, ctx: AuthContext, plot_id: uuid.UUID) -> dict[
         s = get_settings()
         if s.weather_mode == "live":
             try:
-                resp = httpx.get(
-                    "https://api.open-meteo.com/v1/forecast",
-                    params={
-                        "latitude": lat,
-                        "longitude": lng,
-                        "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum",
-                        "timezone": "Asia/Kolkata",
-                    },
-                    timeout=10.0,
-                )
-                resp.raise_for_status()
-                payload = resp.json()
-                d_data = payload.get("daily", {})
-                times = d_data.get("time", [])
+                f = providers.weather(s).forecast(lat, lng, days=7)
                 daily = [
                     {
-                        "day": times[i],
-                        "temp_max_c": d_data["temperature_2m_max"][i],
-                        "temp_min_c": d_data["temperature_2m_min"][i],
-                        "rain_mm": d_data["precipitation_sum"][i],
+                        "day": str(d.day),
+                        "temp_max_c": d.temp_max_c,
+                        "temp_min_c": d.temp_min_c,
+                        "rain_mm": d.rain_mm,
                     }
-                    for i in range(len(times))
+                    for d in f.days
                 ]
                 snap = WeatherSnapshot(
                     location_id=loc.id,
-                    provider="open-meteo",
+                    provider=f.source,
                     current=daily[0] if daily else {},
                     daily=daily,
-                    is_simulated=False,
+                    is_simulated=f.is_simulated,
                 )
             except Exception:
                 snap = None
