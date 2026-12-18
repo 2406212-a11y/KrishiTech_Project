@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -22,6 +22,8 @@ from app.core.db import get_db, get_engine
 from app.core.errors import AppError, not_found
 from app.jobs.models import JobRun
 from app.modules.identity.models import PasswordResetToken, UserSession
+from app.modules.market.service import sync_datagov
+from app.modules.reference.models import State
 
 router = APIRouter(prefix="/internal/jobs", tags=["internal"], include_in_schema=False)
 
@@ -51,7 +53,29 @@ def cleanup(db: Session) -> dict[str, Any]:
     }
 
 
-JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {"cleanup": cleanup}
+def mandi_sync(db: Session) -> dict[str, Any]:
+    """Scheduled daily sync scoped initially to Pune (Pimpri) Onion."""
+    mh = db.scalar(select(State).where(State.code == "MH"))
+    run = sync_datagov(
+        db,
+        state_id=mh.id if mh else None,
+        district="Pune",
+        market="Pune(Pimpri)",
+        commodity="Onion",
+    )
+    return {
+        "sync_status": run.status,
+        "rows_new": run.rows_new,
+        "rows_provenance_only": run.rows_provenance_only,
+        "rows_quarantined": run.rows_quarantined,
+        "latest_reported_date": str(run.latest_reported_date) if run.latest_reported_date else None,
+    }
+
+
+JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
+    "cleanup": cleanup,
+    "mandi_sync": mandi_sync,
+}
 
 
 def _job_lock_key(job_name: str) -> int:
