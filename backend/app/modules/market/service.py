@@ -606,7 +606,14 @@ def approve_import_rule(db: Session, ctx: AuthContext, rule_id: int, meta: Reque
     return rule
 
 
-def sync_datagov(db: Session, state_id: int | None = None) -> DataSyncRun:
+def sync_datagov(
+    db: Session,
+    state_id: int | None = None,
+    *,
+    district: str | None = None,
+    market: str | None = None,
+    commodity: str | None = None,
+) -> DataSyncRun:
     sources = ensure_market_defaults(db)
     src = sources["datagov_api"]
     s = get_settings()
@@ -639,60 +646,177 @@ def sync_datagov(db: Session, state_id: int | None = None) -> DataSyncRun:
         db.commit()
         return run
 
-    res = client.latest(state_name)
     unspec_grade = db.scalar(select(Grade).where(Grade.code == "Unspecified"))
     q_unit = db.scalar(select(Unit).where(Unit.code == "QUINTAL"))
     assert unspec_grade and q_unit
 
+    quarantine_rows: list[PriceQuarantineRecord] = []
     rows_new = 0
     rows_prov = 0
+    rows_quarantined = 0
     latest_d: date | None = None
-    for idx, r in enumerate(res.records):
-        rep_date = _parse_date(str(r.get("arrival_date", ""))) or date.today()
-        latest_d = max(latest_d, rep_date) if latest_d else rep_date
-        mkt = _get_or_create_market(
-            db, str(r.get("state", state_name)), str(r.get("district", "")), str(r.get("market", "APMC"))
-        )
-        if mkt is None:
-            continue
-        comm, var = _get_or_create_commodity(db, str(r.get("commodity", "Other")), q_unit.id)
-        pmin, _ = _parse_decimal(str(r.get("min_price", "")))
-        pmax, _ = _parse_decimal(str(r.get("max_price", "")))
-        pmod, _ = _parse_decimal(str(r.get("modal_price", "")))
-        obs = db.scalar(
-            select(PriceObservation).where(
-                PriceObservation.market_id == mkt.id,
-                PriceObservation.commodity_id == comm.id,
-                PriceObservation.variety_id == var.id,
-                PriceObservation.grade_id == unspec_grade.id,
-                PriceObservation.unit_id == q_unit.id,
-                PriceObservation.reported_date == rep_date,
+    offset = 0
+    limit = s.datagov_page_size
+    pages = 0
+
+    while pages < 20:
+        pages += 1
+        try:
+            res = client.latest(
+                state_name,
+                district=district,
+                market=market,
+                commodity=commodity,
+                offset=offset,
+                limit=limit,
             )
-        )
-        if obs is None:
-            obs = PriceObservation(
-                market_id=mkt.id,
-                commodity_id=comm.id,
-                variety_id=var.id,
-                grade_id=unspec_grade.id,
-                unit_id=q_unit.id,
-                reported_date=rep_date,
-                min_price=pmin,
-                max_price=pmax,
-                modal_price=pmod,
-                first_source_id=src.id,
-                is_simulated=res.is_simulated,
+        except providers.ProviderRequestError as exc:
+            run = DataSyncRun(
+                source_id=src.id,
+                state_id=st.id if st else None,
+                status="access_denied" if exc.status_code in (401, 403) else "failed",
+                finished_at=datetime.now(UTC),
+                error=str(exc)[:500],
+                rows_new=rows_new,
+                rows_provenance_only=rows_prov,
+                rows_quarantined=rows_quarantined,
+                request_log={
+                    "state": state_name,
+                    "district": district,
+                    "market": market,
+                    "commodity": commodity,
+                },
             )
-            db.add(obs)
+            db.add(run)
             db.flush()
-            db.add(
-                PriceProvenance(
-                    observation_id=obs.id, source_id=src.id, source_record_id=f"sync-{idx}-{rep_date}"
+            for q in quarantine_rows:
+                q.sync_run_id = run.id
+                db.add(q)
+            db.commit()
+            return run
+
+        for idx, r in enumerate(res.records):
+            row_num = offset + idx + 1
+            rep_date = _parse_date(str(r.get("arrival_date", "")))
+            if rep_date is None:
+                rows_quarantined += 1
+                quarantine_rows.append(
+                    PriceQuarantineRecord(
+                        source_id=src.id,
+                        source_row_number=row_num,
+                        raw=dict(r),
+                        reason_codes=["missing_or_invalid_date"],
+                        status="pending_review",
+                    )
+                )
+                continue
+
+            pmin, min_ok = _parse_decimal(str(r.get("min_price", "")))
+            pmax, max_ok = _parse_decimal(str(r.get("max_price", "")))
+            pmod, mod_ok = _parse_decimal(str(r.get("modal_price", "")))
+            reasons: list[str] = []
+            if not min_ok or not max_ok or not mod_ok:
+                reasons.append("non_numeric_price")
+            if pmod is None or pmod <= 0:
+                reasons.append("non_positive_modal_price")
+            if any(p is not None and p < 0 for p in (pmin, pmax, pmod)):
+                reasons.append("negative_price")
+            if pmin is not None and pmax is not None and pmin > pmax:
+                reasons.append("min_greater_than_max")
+            if reasons:
+                rows_quarantined += 1
+                quarantine_rows.append(
+                    PriceQuarantineRecord(
+                        source_id=src.id,
+                        source_row_number=row_num,
+                        raw=dict(r),
+                        reason_codes=reasons,
+                        status="pending_review",
+                    )
+                )
+                continue
+
+            mkt = _get_or_create_market(
+                db, str(r.get("state", state_name)), str(r.get("district", "")), str(r.get("market", "APMC"))
+            )
+            if mkt is None:
+                rows_quarantined += 1
+                quarantine_rows.append(
+                    PriceQuarantineRecord(
+                        source_id=src.id,
+                        source_row_number=row_num,
+                        raw=dict(r),
+                        reason_codes=["missing_market"],
+                        status="pending_review",
+                    )
+                )
+                continue
+
+            latest_d = max(latest_d, rep_date) if latest_d else rep_date
+            comm, var = _get_or_create_commodity(db, str(r.get("commodity", "Other")), q_unit.id)
+            obs = db.scalar(
+                select(PriceObservation).where(
+                    PriceObservation.market_id == mkt.id,
+                    PriceObservation.commodity_id == comm.id,
+                    PriceObservation.variety_id == var.id,
+                    PriceObservation.grade_id == unspec_grade.id,
+                    PriceObservation.unit_id == q_unit.id,
+                    PriceObservation.reported_date == rep_date,
                 )
             )
-            rows_new += 1
-        else:
-            rows_prov += 1
+            if obs is None:
+                obs = PriceObservation(
+                    market_id=mkt.id,
+                    commodity_id=comm.id,
+                    variety_id=var.id,
+                    grade_id=unspec_grade.id,
+                    unit_id=q_unit.id,
+                    reported_date=rep_date,
+                    min_price=pmin,
+                    max_price=pmax,
+                    modal_price=pmod,
+                    first_source_id=src.id,
+                    is_simulated=res.is_simulated,
+                )
+                db.add(obs)
+                db.flush()
+                db.add(
+                    PriceProvenance(
+                        observation_id=obs.id, source_id=src.id, source_record_id=f"sync-{rep_date}-{row_num}"
+                    )
+                )
+                rows_new += 1
+            elif obs.modal_price == pmod and obs.min_price == pmin and obs.max_price == pmax:
+                existing_prov = db.scalar(
+                    select(PriceProvenance).where(
+                        PriceProvenance.observation_id == obs.id,
+                        PriceProvenance.source_id == src.id,
+                    )
+                )
+                if existing_prov is None:
+                    db.add(
+                        PriceProvenance(
+                            observation_id=obs.id,
+                            source_id=src.id,
+                            source_record_id=f"sync-{rep_date}-{row_num}",
+                        )
+                    )
+                rows_prov += 1
+            else:
+                rows_quarantined += 1
+                quarantine_rows.append(
+                    PriceQuarantineRecord(
+                        source_id=src.id,
+                        source_row_number=row_num,
+                        raw=dict(r),
+                        reason_codes=["conflicting_same_date_price"],
+                        status="pending_review",
+                    )
+                )
+
+        if not res.records or offset + len(res.records) >= res.total or len(res.records) < limit:
+            break
+        offset += len(res.records)
 
     run = DataSyncRun(
         source_id=src.id,
@@ -702,8 +826,19 @@ def sync_datagov(db: Session, state_id: int | None = None) -> DataSyncRun:
         latest_reported_date=latest_d,
         rows_new=rows_new,
         rows_provenance_only=rows_prov,
+        rows_quarantined=rows_quarantined,
+        request_log={
+            "state": state_name,
+            "district": district,
+            "market": market,
+            "commodity": commodity,
+        },
     )
     db.add(run)
+    db.flush()
+    for q in quarantine_rows:
+        q.sync_run_id = run.id
+        db.add(q)
     db.commit()
     return run
 
