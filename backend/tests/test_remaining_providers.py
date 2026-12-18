@@ -161,7 +161,7 @@ def test_anthropic_voyage_gnews_and_sarvam_adapters(monkeypatch: pytest.MonkeyPa
                         "usage": {"input_tokens": 10, "output_tokens": 5},
                     },
                 )
-            if "voyageai.com" in url:
+            if url == "https://ai.mongodb.com/v1/embeddings":
                 return _FakeResp(200, {"data": [{"embedding": [0.1, 0.2, 0.3]}]})
             if "gnews.io" in url:
                 return _FakeResp(
@@ -250,7 +250,7 @@ def test_gemini_adapter_and_voyage_rag_end_to_end(
             return None
 
         def request(self, method: str, url: str, **kwargs: object) -> _FakeResp:
-            if "voyageai.com" in url:
+            if url == "https://ai.mongodb.com/v1/embeddings":
                 texts = kwargs["json"]["input"]
                 vecs = [
                     [0.9, 0.1, 0.0] if "drip" in t.lower() or "onion" in t.lower() else [0.0, 0.1, 0.9]

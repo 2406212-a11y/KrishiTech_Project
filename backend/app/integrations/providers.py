@@ -494,16 +494,24 @@ class MockEmbeddings:
 
 
 class VoyageEmbeddings:
-    def __init__(self, *, api_key: str, model: str, output_dimension: int) -> None:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        output_dimension: int,
+        base_url: str = "https://ai.mongodb.com/v1",
+    ) -> None:
         self.api_key = api_key
         self.model = model
         self.output_dimension = output_dimension
+        self.base_url = base_url.rstrip("/")
 
     def embed(self, texts: list[str]) -> Embeddings:
         resp = _request_with_retry(
             "Voyage",
             "POST",
-            "https://api.voyageai.com/v1/embeddings",
+            f"{self.base_url}/embeddings",
             headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
             json_body={
                 "model": self.model,
@@ -757,7 +765,12 @@ def embeddings(s: Settings | None = None) -> EmbeddingProvider:
     key = s.voyage_api_key.get_secret_value().strip()
     if not key:
         raise ProviderNotConfigured("Embeddings", s.embeddings_mode, "VOYAGE_API_KEY required")
-    return VoyageEmbeddings(api_key=key, model=s.embeddings_model, output_dimension=s.embeddings_dim)
+    return VoyageEmbeddings(
+        api_key=key,
+        model=s.embeddings_model,
+        output_dimension=s.embeddings_dim,
+        base_url=s.voyage_base_url,
+    )
 
 
 def news(s: Settings | None = None) -> NewsProvider:

@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     embeddings_mode: Literal["mock", "voyage"] = "mock"
     voyage_api_key: SecretStr = SecretStr("")
+    voyage_base_url: str = "https://ai.mongodb.com/v1"
     embeddings_model: str = "voyage-4-lite"
     embeddings_dim: int = 1024
     news_mode: Literal["mock", "live"] = "mock"
