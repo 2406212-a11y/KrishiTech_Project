@@ -26,7 +26,7 @@ class _FakeResponse:
 def test_datagov_live_unavailable_without_key() -> None:
     assert p.market_prices(Settings(datagov_mode="off")) is None
     with pytest.raises(p.ProviderNotConfigured, match="verify_datagov"):
-        p.market_prices(Settings(datagov_mode="live"))
+        p.market_prices(Settings(datagov_mode="live", datagov_api_key=SecretStr("")))
 
 
 def test_datagov_live_pagination_retries_and_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
