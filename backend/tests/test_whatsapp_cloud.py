@@ -27,7 +27,14 @@ class _FakeResp:
 
 def test_whatsapp_cloud_unavailable_without_credentials() -> None:
     with pytest.raises(p.ProviderNotConfigured, match="WHATSAPP_ACCESS_TOKEN"):
-        p.whatsapp(Settings(whatsapp_mode="cloud", whatsapp_api_version="v25.0"))
+        p.whatsapp(
+            Settings(
+                whatsapp_mode="cloud",
+                whatsapp_api_version="v25.0",
+                whatsapp_access_token=SecretStr(""),
+                whatsapp_phone_number_id="",
+            )
+        )
 
 
 def test_whatsapp_cloud_outbound_retry_and_auth_error(monkeypatch: pytest.MonkeyPatch) -> None:
