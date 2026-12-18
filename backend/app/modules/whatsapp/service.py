@@ -84,13 +84,40 @@ def _send_and_log(db: Session, mapping: WhatsappAccountMapping | None, wa_id: st
 
 
 def process_webhook_payload(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
-    # Extract first message from Meta Cloud API webhook structure (or direct simplified payload)
+    # Extract messages and delivery statuses from Meta Cloud API webhook structure
     entries = payload.get("entry", [])
     messages: list[dict[str, Any]] = []
+    statuses: list[dict[str, Any]] = []
     for ent in entries:
         for ch in ent.get("changes", []):
             val = ch.get("value", {})
             messages.extend(val.get("messages", []))
+            statuses.extend(val.get("statuses", []))
+
+    if not messages and statuses:
+        updated = 0
+        for st in statuses:
+            wa_msg_id = str(st.get("id") or "").strip()
+            status_val = str(st.get("status") or "").strip()
+            if not wa_msg_id or not status_val:
+                continue
+            event_key = f"status:{wa_msg_id}:{status_val}"
+            if (
+                db.scalar(select(WhatsappWebhookEvent.id).where(WhatsappWebhookEvent.event_key == event_key))
+                is not None
+            ):
+                continue
+            db.add(
+                WhatsappWebhookEvent(event_key=event_key, event_type="status", payload=st, status="processed")
+            )
+            db.execute(
+                update(WhatsappMessage)
+                .where(WhatsappMessage.wa_message_id == wa_msg_id)
+                .values(status=status_val)
+            )
+            updated += 1
+        db.commit()
+        return {"status": "statuses_processed", "updated": updated}
 
     if not messages:
         return {"status": "ignored_no_messages"}

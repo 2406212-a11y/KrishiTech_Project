@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr = SecretStr("")
     r2_bucket: str = ""
     datagov_mode: Literal["off", "mock", "live"] = "off"
+    datagov_api_key: SecretStr = SecretStr("")
+    datagov_base_url: str = "https://api.data.gov.in"
+    datagov_resource_id: str = "9ef84268-d588-465a-a308-a864a43d0070"
+    datagov_page_size: int = Field(default=500, ge=1, le=1000)
+    datagov_states: str = "Goa,Maharashtra,Karnataka"
+    datagov_timeout_seconds: float = 15.0
+    datagov_max_retries: int = 2
     weather_mode: Literal["mock", "live"] = "mock"
     llm_mode: Literal["mock", "anthropic", "gemini"] = "mock"
     anthropic_api_key: SecretStr = SecretStr("")
@@ -76,7 +83,15 @@ class Settings(BaseSettings):
     news_mode: Literal["mock", "live"] = "mock"
     gnews_api_key: SecretStr = SecretStr("")
     whatsapp_mode: Literal["mock", "cloud"] = "mock"
-    whatsapp_api_version: str = ""
+    whatsapp_api_version: str = "v25.0"
+    whatsapp_app_secret: SecretStr = SecretStr("")
+    whatsapp_verify_token: SecretStr = SecretStr("")
+    whatsapp_access_token: SecretStr = SecretStr("")
+    whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
+    whatsapp_display_number: str = ""
+    whatsapp_timeout_seconds: float = 10.0
+    whatsapp_max_retries: int = 2
     tts_server_mode: Literal["off", "sarvam"] = "off"
     sarvam_api_key: SecretStr = SecretStr("")
     sarvam_tts_model: str = "bulbul:v4-flash"
@@ -103,8 +118,19 @@ class Settings(BaseSettings):
                 problems.append("EMAIL_MODE=console is for development only")
             if self.email_mode == "smtp" and (not self.smtp_host or not self.email_from):
                 problems.append("SMTP_HOST and EMAIL_FROM are required when EMAIL_MODE=smtp")
-            if self.whatsapp_mode == "cloud" and not self.whatsapp_api_version:
-                problems.append("WHATSAPP_API_VERSION is required when WHATSAPP_MODE=cloud")
+            if self.whatsapp_mode == "cloud" and not all(
+                (
+                    self.whatsapp_api_version,
+                    self.whatsapp_app_secret.get_secret_value(),
+                    self.whatsapp_verify_token.get_secret_value(),
+                    self.whatsapp_access_token.get_secret_value(),
+                    self.whatsapp_phone_number_id,
+                )
+            ):
+                problems.append(
+                    "WHATSAPP_API_VERSION, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, "
+                    "WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID are required when WHATSAPP_MODE=cloud"
+                )
             if problems:
                 raise ValueError("; ".join(problems))
         return self

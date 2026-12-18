@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -26,11 +27,13 @@ def test_datagov_off_by_default_and_real_modes_fail_loudly() -> None:
     mock = p.market_prices(Settings(datagov_mode="mock"))
     assert mock is not None and mock.latest("Goa").is_simulated
     with pytest.raises(p.ProviderNotConfigured, match="verify_datagov"):
-        p.market_prices(Settings(datagov_mode="live"))
-    with pytest.raises(p.ProviderNotConfigured, match="Phase 8"):
-        p.whatsapp(Settings(whatsapp_mode="cloud", whatsapp_api_version="vX"))
+        p.market_prices(Settings(datagov_mode="live", datagov_api_key=SecretStr("")))
     with pytest.raises(p.ProviderNotConfigured):
-        p.llm(Settings(llm_mode="anthropic"))
+        p.whatsapp(
+            Settings(whatsapp_mode="cloud", whatsapp_api_version="vX", whatsapp_access_token=SecretStr(""))
+        )
+    with pytest.raises(p.ProviderNotConfigured):
+        p.llm(Settings(llm_mode="anthropic", anthropic_api_key=SecretStr("")))
     assert p.tts_server_enabled(Settings()) is False
 
 
