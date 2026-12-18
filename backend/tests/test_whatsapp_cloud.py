@@ -15,6 +15,7 @@ from app.core.config import Settings, get_settings
 from app.integrations import providers as p
 from app.modules.whatsapp import service as wa_service
 from app.modules.whatsapp.models import WhatsappMessage
+from tests.helpers import csrf, register_farmer
 
 
 class _FakeResp:
@@ -214,3 +215,81 @@ def test_whatsapp_cloud_webhook_signature_challenge_and_statuses(
     assert s_res.status_code == 200 and s_res.json() == {"status": "statuses_processed", "updated": 1}
     msg = db.scalar(select(WhatsappMessage).where(WhatsappMessage.wa_message_id == "wamid.out.1"))
     assert msg is not None and msg.status == "delivered" and msg.is_simulated is False
+
+
+def test_mock_simulator_disabled_in_hosted_env_and_scoped_to_own_account(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = get_settings()
+    monkeypatch.setattr(s, "whatsapp_mode", "mock")
+
+    farmer1 = TestClient(client.app, base_url="http://testserver")
+    register_farmer(farmer1, phone="9876500301")
+    farmer2 = TestClient(client.app, base_url="http://testserver")
+    register_farmer(farmer2, phone="9876500302")
+
+    # Disabled in hosted environments (production or non-local app_base_url)
+    monkeypatch.setattr(s, "app_env", "production")
+    assert (
+        farmer1.post("/api/v1/whatsapp/mock/webhook", headers=csrf(farmer1), json={"entry": []}).status_code
+        == 404
+    )
+    monkeypatch.setattr(s, "app_env", "test")
+    monkeypatch.setattr(s, "app_base_url", "https://krishitech.example")
+    assert (
+        farmer1.post("/api/v1/whatsapp/mock/webhook", headers=csrf(farmer1), json={"entry": []}).status_code
+        == 404
+    )
+    monkeypatch.setattr(s, "app_base_url", "http://localhost:3000")
+
+    # Link farmer1 locally
+    code = farmer1.post("/api/v1/whatsapp/link-code", headers=csrf(farmer1)).json()["code"]
+
+    def _msg_payload(wa_id: str, mid: str, body: str) -> dict[str, object]:
+        return {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "messages": [
+                                    {"id": mid, "from": wa_id, "type": "text", "text": {"body": body}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+
+    # farmer2 cannot claim farmer1's link code via mock simulator
+    hijack_link = farmer2.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer2),
+        json=_msg_payload("919876500301", "wamid.hijack.link", code),
+    )
+    assert hijack_link.status_code == 403
+
+    # farmer1 claims their own link code
+    ok_link = farmer1.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer1),
+        json=_msg_payload("919876500301", "wamid.own.link", code),
+    )
+    assert ok_link.status_code == 200 and ok_link.json()["status"] == "linked"
+
+    # farmer2 cannot invoke commands against farmer1's linked WhatsApp account
+    hijack_cmd = farmer2.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer2),
+        json=_msg_payload("919876500301", "wamid.hijack.cmd", "STATUS"),
+    )
+    assert hijack_cmd.status_code == 403
+
+    # farmer1 can invoke commands on their own linked account
+    ok_cmd = farmer1.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer1),
+        json=_msg_payload("919876500301", "wamid.own.cmd", "STATUS"),
+    )
+    assert ok_cmd.status_code == 200 and ok_cmd.json()["status"] == "processed"

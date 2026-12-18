@@ -72,12 +72,20 @@ async def receive_whatsapp_webhook(
 @router.post("/whatsapp/mock/webhook")
 def simulate_mock_whatsapp_webhook(
     payload: dict[str, Any],
-    _: AuthContext = Depends(get_auth),
+    ctx: AuthContext = Depends(get_auth),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    if get_settings().whatsapp_mode != "mock":
-        raise AppError(404, "whatsapp_mock_disabled", "Mock WhatsApp simulator is only active in mock mode.")
-    return service.process_webhook_payload(db, payload)
+    s = get_settings()
+    is_local_host = s.app_base_url.startswith("http://localhost") or s.app_base_url.startswith(
+        "http://127.0.0.1"
+    )
+    if s.whatsapp_mode != "mock" or s.app_env not in ("development", "test") or not is_local_host:
+        raise AppError(
+            404,
+            "whatsapp_mock_disabled",
+            "Mock WhatsApp simulator is only active in local development/test mock mode.",
+        )
+    return service.process_webhook_payload(db, payload, actor_user_id=ctx.user.id)
 
 
 @router.post("/whatsapp/link-code")
