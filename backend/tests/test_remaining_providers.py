@@ -164,12 +164,17 @@ def test_anthropic_voyage_gnews_and_sarvam_adapters(monkeypatch: pytest.MonkeyPa
             if url == "https://ai.mongodb.com/v1/embeddings":
                 return _FakeResp(200, {"data": [{"embedding": [0.1, 0.2, 0.3]}]})
             if "gnews.io" in url:
+                headers = kwargs.get("headers") or {}
+                params = kwargs.get("params") or {}
+                assert isinstance(headers, dict) and headers.get("X-Api-Key") == "gn-test"
+                assert isinstance(params, dict) and "apikey" not in params
                 return _FakeResp(
                     200,
                     {
                         "articles": [
                             {
                                 "title": "Onion arrivals up",
+                                "description": "Pune mandi onion arrivals rise.",
                                 "url": "https://news.example/1",
                                 "source": {"name": "AgriDaily"},
                                 "publishedAt": "2026-12-18T00:00:00Z",
@@ -323,3 +328,38 @@ def test_gemini_adapter_and_voyage_rag_end_to_end(
         json={"content": "Show me another farmer's crop data"},
     ).json()
     assert "cannot access another user's private" in refusal["content"]
+
+    # GNews sync endpoint stores live headline with publisher and published_at and exposes it on /news
+    monkeypatch.setattr(s, "news_mode", "live")
+    monkeypatch.setattr(s, "gnews_api_key", SecretStr("gn-sync-test"))
+
+    class _NewsClient(_RagClient):
+        def request(self, method: str, url: str, **kwargs: object) -> _FakeResp:
+            if "gnews.io" in url:
+                headers = kwargs.get("headers") or {}
+                params = kwargs.get("params") or {}
+                assert isinstance(headers, dict) and headers.get("X-Api-Key") == "gn-sync-test"
+                assert isinstance(params, dict) and "apikey" not in params
+                return _FakeResp(
+                    200,
+                    {
+                        "articles": [
+                            {
+                                "title": "Maharashtra onion exports steady",
+                                "description": "Pune markets report stable demand.",
+                                "url": "https://news.example/mh-onion",
+                                "source": {"name": "AgriWire"},
+                                "publishedAt": "2026-12-18T04:00:00Z",
+                            }
+                        ]
+                    },
+                )
+            return super().request(method, url, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", _NewsClient)
+    sync_res = adm.post("/api/v1/admin/news/sync", headers=csrf(adm))
+    assert sync_res.status_code == 200 and sync_res.json()["added"] == 1
+    news_list = farmer.get("/api/v1/news").json()
+    assert any(
+        n["title"] == "Maharashtra onion exports steady" and n["publisher"] == "AgriWire" for n in news_list
+    )

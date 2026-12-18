@@ -25,7 +25,13 @@ from app.modules.ai_news.models import (
     NewsSource,
     PendingAiAction,
 )
-from app.modules.ai_news.schemas import KnowledgeDocIn, NewsIngestIn, NewsInsightPatchIn, NewsSourceIn
+from app.modules.ai_news.schemas import (
+    KnowledgeDocIn,
+    NewsIngestIn,
+    NewsIngestItemIn,
+    NewsInsightPatchIn,
+    NewsSourceIn,
+)
 from app.modules.crops.models import CropCycle, CropTask, ProduceLot
 from app.modules.farms.models import Farm
 from app.modules.identity.deps import AuthContext, ensure_owner
@@ -385,6 +391,48 @@ def ingest_news(db: Session, data: NewsIngestIn) -> dict[str, int]:
     src.last_fetched_at = datetime.now(UTC)
     db.commit()
     return {"added": added, "duplicates": dupes}
+
+
+def sync_live_news(
+    db: Session, *, query: str = "agriculture OR onion OR mandi India", max_results: int = 5
+) -> dict[str, Any]:
+    try:
+        feed = providers.news(get_settings()).search(query, lang="en", country="in", max_results=max_results)
+    except (providers.ProviderNotConfigured, providers.ProviderRequestError) as exc:
+        return {"status": "unavailable", "added": 0, "duplicates": 0, "error": str(exc)}
+
+    src_type = "mock" if feed.is_simulated else "gnews"
+    src_name = "KrishiTech Mock News" if feed.is_simulated else "GNews Agriculture"
+    src_url = "https://example.invalid/news" if feed.is_simulated else "https://gnews.io/api/v4/search"
+    src = db.scalar(
+        select(NewsSource).where(NewsSource.type == src_type, NewsSource.is_active.is_(True)).limit(1)
+    )
+    if src is None:
+        src = NewsSource(name=src_name, type=src_type, url=src_url)
+        db.add(src)
+        db.flush()
+
+    items: list[NewsIngestItemIn] = []
+    for a in feed.articles:
+        if not a.url or not a.title:
+            continue
+        pub_dt: datetime | None = None
+        if a.published_at:
+            try:
+                pub_dt = datetime.fromisoformat(a.published_at.replace("Z", "+00:00"))
+            except ValueError:
+                pub_dt = None
+        items.append(
+            NewsIngestItemIn(
+                url=a.url,
+                title=a.title,
+                publisher=a.source_name or src_name,
+                published_at=pub_dt,
+                snippet=a.description or a.title,
+            )
+        )
+    res = ingest_news(db, NewsIngestIn(source_id=src.id, articles=items))
+    return {"status": "succeeded", "source": feed.source, "is_simulated": feed.is_simulated, **res}
 
 
 def patch_news_insight(

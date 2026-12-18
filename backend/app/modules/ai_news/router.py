@@ -212,6 +212,16 @@ def ingest_news(
     return service.ingest_news(db, data)
 
 
+@router.post("/admin/news/sync")
+def sync_news(
+    query: str = "agriculture OR onion OR mandi India",
+    max_results: int = 5,
+    _: AuthContext = Depends(admin_only),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return service.sync_live_news(db, query=query, max_results=max_results)
+
+
 @router.patch("/admin/news/insights/{insight_id}")
 def patch_news_insight(
     insight_id: uuid.UUID,

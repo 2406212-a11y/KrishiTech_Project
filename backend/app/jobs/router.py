@@ -21,6 +21,7 @@ from app.core.config import get_settings
 from app.core.db import get_db, get_engine
 from app.core.errors import AppError, not_found
 from app.jobs.models import JobRun
+from app.modules.ai_news.service import sync_live_news
 from app.modules.identity.models import PasswordResetToken, UserSession
 from app.modules.market.service import sync_datagov
 from app.modules.reference.models import State
@@ -72,9 +73,15 @@ def mandi_sync(db: Session) -> dict[str, Any]:
     }
 
 
+def news_sync(db: Session) -> dict[str, Any]:
+    """Scheduled news intelligence refresh via GNews/mock provider."""
+    return sync_live_news(db)
+
+
 JOBS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "cleanup": cleanup,
     "mandi_sync": mandi_sync,
+    "news_sync": news_sync,
 }
 
 

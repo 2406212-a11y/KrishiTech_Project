@@ -532,6 +532,7 @@ class NewsArticle:
     url: str
     source_name: str
     published_at: str
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -570,7 +571,8 @@ class LiveGNews:
             "GNews",
             "GET",
             "https://gnews.io/api/v4/search",
-            params={"q": query, "lang": lang, "country": country, "max": max_results, "apikey": self.api_key},
+            headers={"X-Api-Key": self.api_key},
+            params={"q": query, "lang": lang, "country": country, "max": max_results},
             timeout=10.0,
             max_retries=2,
         )
@@ -581,6 +583,7 @@ class LiveGNews:
                 url=str(a.get("url") or ""),
                 source_name=str((a.get("source") or {}).get("name") or ""),
                 published_at=str(a.get("publishedAt") or ""),
+                description=str(a.get("description") or a.get("title") or ""),
             )
             for a in items
         )
