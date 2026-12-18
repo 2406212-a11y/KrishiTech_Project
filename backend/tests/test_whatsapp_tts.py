@@ -30,15 +30,23 @@ def _wa_payload(wa_id: str, msg_id: str, body: str) -> dict[str, object]:
 
 
 def test_whatsapp_linking_web_sync_and_tts(client: TestClient, db: Session) -> None:
-    # 1. GET webhook verification
+    # 1. Public webhook is disabled in mock mode; simulator requires auth
     v = client.get("/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.challenge=123456")
-    assert v.status_code == 200 and v.text == "123456"
+    assert v.status_code == 404
+    assert (
+        client.post(
+            "/api/v1/webhooks/whatsapp", json=_wa_payload("919876544001", "wamid.1", "STATUS")
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/api/v1/whatsapp/mock/webhook", json=_wa_payload("919876544001", "wamid.1", "STATUS")
+        ).status_code
+        == 401
+    )
 
-    # 2. Unverified number gets no data
-    unv = client.post("/api/v1/webhooks/whatsapp", json=_wa_payload("919876544001", "wamid.1", "STATUS"))
-    assert unv.status_code == 200 and unv.json()["status"] == "unverified"
-
-    # 3. Farmer registers, creates farm/plot/cycle, generates link code
+    # 2. Farmer registers, creates farm/plot/cycle, generates link code
     goa = db.scalar(select(State).where(State.code == "GA"))
     assert goa is not None
     dist = db.scalar(select(District).where(District.state_id == goa.id))
@@ -49,6 +57,14 @@ def test_whatsapp_linking_web_sync_and_tts(client: TestClient, db: Session) -> N
 
     farmer = TestClient(client.app, base_url="http://testserver")
     register_farmer(farmer, phone="9876544001")
+
+    # Unverified number gets no data via authenticated mock simulator
+    unv = farmer.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer),
+        json=_wa_payload("919876544001", "wamid.1", "STATUS"),
+    )
+    assert unv.status_code == 200 and unv.json()["status"] == "unverified"
     farm_id = farmer.post(
         "/api/v1/farms",
         headers=csrf(farmer),
@@ -72,17 +88,26 @@ def test_whatsapp_linking_web_sync_and_tts(client: TestClient, db: Session) -> N
     ).json()["id"]
 
     code = farmer.post("/api/v1/whatsapp/link-code", headers=csrf(farmer)).json()["code"]
-    lk = client.post("/api/v1/webhooks/whatsapp", json=_wa_payload("919876544001", "wamid.2", code))
+    lk = farmer.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer),
+        json=_wa_payload("919876544001", "wamid.2", code),
+    )
     assert lk.status_code == 200 and lk.json()["status"] == "linked"
     assert farmer.get("/api/v1/whatsapp/status").json()["linked"] is True
 
     # 4. Duplicate webhook ignored
-    dup = client.post("/api/v1/webhooks/whatsapp", json=_wa_payload("919876544001", "wamid.2", code))
+    dup = farmer.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer),
+        json=_wa_payload("919876544001", "wamid.2", code),
+    )
     assert dup.status_code == 200 and dup.json()["status"] == "duplicate_ignored"
 
     # 5. Farmer submits progress update on WhatsApp -> visible on web
-    upd = client.post(
-        "/api/v1/webhooks/whatsapp",
+    upd = farmer.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer),
         json=_wa_payload("919876544001", "wamid.3", "UPDATE flowering Healthy buds"),
     )
     assert upd.status_code == 200 and upd.json()["status"] == "processed"
@@ -119,8 +144,10 @@ def test_whatsapp_linking_web_sync_and_tts(client: TestClient, db: Session) -> N
     )
     assert off.status_code == 201
 
-    acc = client.post(
-        "/api/v1/webhooks/whatsapp", json=_wa_payload("919876544001", "wamid.4", "ACCEPT OFFER")
+    acc = farmer.post(
+        "/api/v1/whatsapp/mock/webhook",
+        headers=csrf(farmer),
+        json=_wa_payload("919876544001", "wamid.4", "ACCEPT OFFER"),
     )
     assert acc.status_code == 200 and "confirmed" in acc.json()["reply"].lower()
     orders = farmer.get("/api/v1/orders").json()

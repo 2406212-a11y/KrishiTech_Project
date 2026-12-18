@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.integrations import providers as p
+from app.modules.whatsapp import service as wa_service
 from app.modules.whatsapp.models import WhatsappMessage
 
 
@@ -85,6 +86,23 @@ def test_whatsapp_cloud_outbound_retry_and_auth_error(monkeypatch: pytest.Monkey
     assert exc_info.value.status_code == 401
 
 
+def test_whatsapp_public_webhook_rejected_in_mock_mode(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "whatsapp_mode", "mock")
+    called = False
+
+    def _never(*args: object, **kwargs: object) -> dict[str, object]:
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(wa_service, "process_webhook_payload", _never)
+    assert client.get("/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.challenge=123").status_code == 404
+    assert client.post("/api/v1/webhooks/whatsapp", json={"entry": []}).status_code == 404
+    assert called is False
+
+
 def test_whatsapp_cloud_webhook_signature_challenge_and_statuses(
     client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -128,6 +146,15 @@ def test_whatsapp_cloud_webhook_signature_challenge_and_statuses(
         ]
     }
     raw = json.dumps(payload).encode("utf-8")
+    handler_calls = 0
+    real_handler = wa_service.process_webhook_payload
+
+    def _tracked_handler(*args: object, **kwargs: object) -> dict[str, object]:
+        nonlocal handler_calls
+        handler_calls += 1
+        return real_handler(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(wa_service, "process_webhook_payload", _tracked_handler)
     assert client.post("/api/v1/webhooks/whatsapp", content=raw).status_code == 403
     assert (
         client.post(
@@ -137,6 +164,7 @@ def test_whatsapp_cloud_webhook_signature_challenge_and_statuses(
         ).status_code
         == 403
     )
+    assert handler_calls == 0
 
     # Valid signature succeeds; unlinked number gets no data and replies via CloudWhatsApp
     monkeypatch.setattr(

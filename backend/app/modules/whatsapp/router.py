@@ -34,16 +34,14 @@ def verify_whatsapp_webhook(
     hub_challenge: str = Query(default="", alias="hub.challenge"),
 ) -> PlainTextResponse:
     s = get_settings()
-    if s.whatsapp_mode == "cloud":
-        configured = s.whatsapp_verify_token.get_secret_value().strip()
-        if not configured or hub_mode != "subscribe" or not hmac.compare_digest(hub_verify_token, configured):
-            raise AppError(403, "webhook_verification_failed", "Invalid verify token.")
-        return PlainTextResponse(content=hub_challenge)
-
-    expected = s.jobs_secret or "krishitech-wa-verify"
-    if hub_mode == "subscribe" and (hmac.compare_digest(hub_verify_token, expected) or not s.jobs_secret):
-        return PlainTextResponse(content=hub_challenge)
-    raise AppError(403, "webhook_verification_failed", "Invalid verify token.")
+    if s.whatsapp_mode != "cloud":
+        raise AppError(
+            404, "whatsapp_webhook_disabled", "Public WhatsApp webhook is only active in cloud mode."
+        )
+    configured = s.whatsapp_verify_token.get_secret_value().strip()
+    if not configured or hub_mode != "subscribe" or not hmac.compare_digest(hub_verify_token, configured):
+        raise AppError(403, "webhook_verification_failed", "Invalid verify token.")
+    return PlainTextResponse(content=hub_challenge)
 
 
 @router.post("/webhooks/whatsapp")
@@ -52,19 +50,33 @@ async def receive_whatsapp_webhook(
     x_hub_signature_256: str = Header(default="", alias="X-Hub-Signature-256"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    raw_body = await request.body()
     s = get_settings()
-    if s.whatsapp_mode == "cloud":
-        app_secret = s.whatsapp_app_secret.get_secret_value().strip()
-        if not app_secret:
-            raise AppError(500, "whatsapp_misconfigured", "WHATSAPP_APP_SECRET is required.")
-        if not x_hub_signature_256.startswith("sha256="):
-            raise AppError(403, "invalid_webhook_signature", "Missing or malformed X-Hub-Signature-256.")
-        expected_sig = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-        supplied_sig = x_hub_signature_256.removeprefix("sha256=").strip().lower()
-        if not hmac.compare_digest(supplied_sig, expected_sig):
-            raise AppError(403, "invalid_webhook_signature", "Invalid webhook signature.")
+    if s.whatsapp_mode != "cloud":
+        raise AppError(
+            404, "whatsapp_webhook_disabled", "Public WhatsApp webhook is only active in cloud mode."
+        )
+    raw_body = await request.body()
+    app_secret = s.whatsapp_app_secret.get_secret_value().strip()
+    if not app_secret:
+        raise AppError(500, "whatsapp_misconfigured", "WHATSAPP_APP_SECRET is required.")
+    if not x_hub_signature_256.startswith("sha256="):
+        raise AppError(403, "invalid_webhook_signature", "Missing or malformed X-Hub-Signature-256.")
+    expected_sig = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    supplied_sig = x_hub_signature_256.removeprefix("sha256=").strip().lower()
+    if not hmac.compare_digest(supplied_sig, expected_sig):
+        raise AppError(403, "invalid_webhook_signature", "Invalid webhook signature.")
     payload = json.loads(raw_body.decode("utf-8"))
+    return service.process_webhook_payload(db, payload)
+
+
+@router.post("/whatsapp/mock/webhook")
+def simulate_mock_whatsapp_webhook(
+    payload: dict[str, Any],
+    _: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if get_settings().whatsapp_mode != "mock":
+        raise AppError(404, "whatsapp_mock_disabled", "Mock WhatsApp simulator is only active in mock mode.")
     return service.process_webhook_payload(db, payload)
 
 
